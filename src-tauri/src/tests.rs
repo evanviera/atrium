@@ -1,0 +1,67 @@
+use crate::store::*;
+use std::fs;
+
+const DEV: &str = "0123456789ab";
+
+#[test]
+fn history_file_names() {
+    assert!(is_history_file("workspace/0123456789ab.jsonl"));
+    assert!(is_history_file("channels/design-reviews/2026-12-11.0123456789ab.jsonl"));
+    assert!(!is_history_file("channels/Design/2026-12-11.0123456789ab.jsonl"));
+    assert!(!is_history_file("channels/x/2026-12-11.0123456789ab.json"));
+    assert!(!is_history_file("../workspace/0123456789ab.jsonl"));
+    assert!(!is_history_file("atrium.json"));
+}
+
+#[test]
+fn appends_only_to_this_devices_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let rel = format!("channels/general/2026-12-11.{DEV}.jsonl");
+    append_lines(dir.path(), &rel, DEV, &["{\"a\":1}".into()]).unwrap();
+    append_lines(dir.path(), &rel, DEV, &["{\"a\":2}".into()]).unwrap();
+    assert_eq!(fs::read_to_string(dir.path().join(&rel)).unwrap(), "{\"a\":1}\n{\"a\":2}\n");
+    assert!(append_lines(dir.path(), "channels/general/2026-12-11.ffffffffffff.jsonl", DEV, &["x".into()]).is_err());
+    assert!(append_lines(dir.path(), &rel, DEV, &["two\nlines".into()]).is_err());
+    let read = read_history(dir.path());
+    assert_eq!(read.len(), 1);
+    assert_eq!(read[0].0, rel);
+}
+
+#[test]
+fn writes_only_its_own_plain_files() {
+    let dir = tempfile::tempdir().unwrap();
+    write_text(dir.path(), "AGENTS.md", "hi").unwrap();
+    assert_eq!(read_text(dir.path(), "AGENTS.md").as_deref(), Some("hi"));
+    assert!(write_text(dir.path(), "notes.txt", "x").is_err());
+    assert!(read_text(dir.path(), "../secret").is_none());
+    assert!(safe_join(dir.path(), "/etc/passwd").is_err());
+}
+
+#[test]
+fn device_key_is_made_once_and_kept_private() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = device_secret(dir.path()).unwrap();
+    let b = device_secret(dir.path()).unwrap();
+    assert_eq!(a, b);
+    assert_eq!(a.len(), 64);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(dir.path().join("device-key")).unwrap().permissions().mode();
+        assert_eq!(mode & 0o077, 0);
+    }
+}
+
+#[test]
+fn device_id_matches_the_web_side() {
+    // RFC 8032 test vector 1.
+    let secret = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60";
+    assert_eq!(crate::device_of(secret).unwrap(), "d75a980182b1");
+}
+
+#[test]
+fn cache_ids_are_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    append_cache(dir.path(), "abc123", &["{}".into()]).unwrap();
+    assert!(append_cache(dir.path(), "../x", &["{}".into()]).is_err());
+}

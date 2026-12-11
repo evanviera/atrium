@@ -1,0 +1,233 @@
+import type { Backend } from "../ipc";
+import type { WorkspaceConfig } from "../types";
+import type { AtriumEvent, Draft } from "./events";
+import { dmPeer, isDm, parseLines, publicKeyOf, signEvent } from "./events.js";
+import type { Envelope } from "./envelope";
+import { dmKey, open, relayRoom, seal, signHello } from "./envelope.js";
+import { folderPath, isHistoryFile } from "./folder.js";
+import type { WorkspaceView } from "./state";
+import { buildView } from "./state.js";
+
+// One open workspace: its events, the relay connection and the folder.
+//
+// - Your own events are signed here, saved to your file in the shared folder
+//   (channels) and to this device's cache, then sealed and sent to the relay.
+// - Events from the relay are opened, checked and kept in the cache, so the
+//   app works before the folder has synced (or without a folder at all).
+// - Changes to teammates' files in the folder are read as they sync in.
+
+export type RelayStatus = "connecting" | "live" | "offline";
+
+export interface Arrival {
+  events: AtriumEvent[];
+  /** True for events that came in live from the relay, not from loading history. */
+  live: boolean;
+}
+
+type Listener = (arrival: Arrival | null) => void;
+
+export class Session {
+  readonly me: string;
+  readonly events = new Map<string, AtriumEvent>();
+  view: WorkspaceView = buildView([]);
+  status: RelayStatus = "connecting";
+  private listeners = new Set<Listener>();
+  private socket: WebSocket | null = null;
+  private outbox: Envelope[] = [];
+  private retry = 0;
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private stopped = false;
+  private ready = false;
+  private stopWatch: (() => void) | null = null;
+
+  constructor(
+    private backend: Backend,
+    public config: WorkspaceConfig,
+    private secret: string,
+    private saveSeq: (seq: number) => void
+  ) {
+    this.me = publicKeyOf(secret);
+  }
+
+  subscribe(fn: Listener): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private emit(arrival: Arrival | null) {
+    for (const fn of this.listeners) fn(arrival);
+  }
+
+  /** Add events we haven't seen; returns the new ones. */
+  private add(events: AtriumEvent[], live: boolean): AtriumEvent[] {
+    const fresh = events.filter((e) => !this.events.has(e.id));
+    if (fresh.length === 0) return fresh;
+    for (const e of fresh) this.events.set(e.id, e);
+    this.view = buildView(this.events.values());
+    this.emit({ events: fresh, live });
+    return fresh;
+  }
+
+  async start(): Promise<void> {
+    const { backend, config } = this;
+    const loaded: AtriumEvent[] = parseLines(await backend.readCache(config.id));
+    if (config.folder) {
+      for (const f of await backend.readHistory(config.folder)) loaded.push(...parseLines(f.text));
+      this.stopWatch = backend.on("folder-changed", (payload) => void this.onFolderChanged(payload));
+      await backend.watchFolder(config.folder);
+    }
+    this.add(loaded, false);
+    this.emit(null);
+    this.connect();
+  }
+
+  private async onFolderChanged(payload: string) {
+    const folder = this.config.folder;
+    if (!folder || this.stopped) return;
+    let paths: string[] = [];
+    try {
+      paths = (JSON.parse(payload) as string[]).filter(isHistoryFile);
+    } catch {
+      return;
+    }
+    if (paths.length === 0) return;
+    const files = await this.backend.readFiles(folder, paths);
+    this.add(files.flatMap((f) => parseLines(f.text)), false);
+  }
+
+  /** Sign and send something. Returns the event. */
+  async publish(draft: Draft): Promise<AtriumEvent> {
+    const event = signEvent(draft, this.secret);
+    this.add([event], false);
+    const line = JSON.stringify(event);
+    const path = folderPath(event);
+    await this.backend.appendCache(this.config.id, [line]);
+    if (path && this.config.folder) {
+      try {
+        await this.backend.appendLines(this.config.folder, path, [line]);
+      } catch (e) {
+        console.warn("Couldn't write to the shared folder", e);
+      }
+    }
+    this.send(this.sealFor(event));
+    return event;
+  }
+
+  private sealFor(event: AtriumEvent): Envelope {
+    const room = relayRoom(this.config.key);
+    if (isDm(event.room)) {
+      const peer = dmPeer(event.room, this.me);
+      return seal(event, dmKey(this.secret, peer), room, this.secret, peer);
+    }
+    return seal(event, this.config.key, room, this.secret);
+  }
+
+  private openEnvelope(env: Envelope): AtriumEvent | null {
+    if (env.to) {
+      const peer = env.from === this.me ? env.to : env.from;
+      if (env.to !== this.me && env.from !== this.me) return null;
+      const event = open(env, dmKey(this.secret, peer));
+      // A DM must be in the room of exactly these two people.
+      if (!event || !isDm(event.room) || !event.room.split(":").includes(this.me) || !event.room.split(":").includes(peer)) return null;
+      return event;
+    }
+    const event = open(env, this.config.key);
+    return event && !isDm(event.room) ? event : null;
+  }
+
+  private send(env: Envelope) {
+    if (this.socket && this.ready && this.socket.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ t: "pub", env }));
+    else this.outbox.push(env);
+  }
+
+  private setStatus(s: RelayStatus) {
+    if (this.status === s) return;
+    this.status = s;
+    this.emit(null);
+  }
+
+  private connect() {
+    if (this.stopped) return;
+    const room = relayRoom(this.config.key);
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(`${this.config.relay.replace(/\/$/, "")}/room/${room}`);
+    } catch {
+      this.scheduleReconnect();
+      return;
+    }
+    this.socket = ws;
+    this.ready = false;
+    this.setStatus("connecting");
+    ws.onopen = () => ws.send(JSON.stringify(signHello(room, this.secret, this.me, this.config.relaySeq)));
+    ws.onmessage = (m) => this.onRelayMessage(String(m.data));
+    ws.onclose = () => {
+      if (this.socket !== ws) return;
+      this.socket = null;
+      this.ready = false;
+      this.setStatus("offline");
+      this.scheduleReconnect();
+    };
+    ws.onerror = () => ws.close();
+  }
+
+  private scheduleReconnect() {
+    if (this.stopped || this.retryTimer) return;
+    const delay = Math.min(30_000, 1000 * 2 ** this.retry) * (0.75 + Math.random() * 0.5);
+    this.retry = Math.min(this.retry + 1, 5);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      this.connect();
+    }, delay);
+  }
+
+  /** Try the relay now (after waking from sleep, or from the status menu). */
+  reconnect() {
+    if (this.status === "live") return;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.retry = 0;
+    this.socket?.close();
+    this.connect();
+  }
+
+  private seenSeq(seq: unknown) {
+    if (typeof seq === "number" && seq > this.config.relaySeq) {
+      this.config.relaySeq = seq;
+      this.saveSeq(seq);
+    }
+  }
+
+  private onRelayMessage(data: string) {
+    let msg: { t: string; seq?: number; env?: Envelope; msg?: string };
+    try {
+      msg = JSON.parse(data);
+    } catch {
+      return;
+    }
+    if (msg.t === "ready") {
+      this.ready = true;
+      this.retry = 0;
+      this.seenSeq(msg.seq);
+      this.setStatus("live");
+      const queued = this.outbox.splice(0);
+      for (const env of queued) this.send(env);
+    } else if (msg.t === "env" && msg.env) {
+      this.seenSeq(msg.seq);
+      const event = this.openEnvelope(msg.env);
+      if (!event) return;
+      const fresh = this.add([event], this.ready);
+      if (fresh.length) void this.backend.appendCache(this.config.id, fresh.map((e) => JSON.stringify(e)));
+    } else if (msg.t === "ok") {
+      this.seenSeq(msg.seq);
+    }
+  }
+
+  stop() {
+    this.stopped = true;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.stopWatch?.();
+    this.socket?.close();
+    this.listeners.clear();
+  }
+}

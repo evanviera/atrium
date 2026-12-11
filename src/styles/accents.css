@@ -1,0 +1,6 @@
+/* Color by element type, the default look: people show their member color.
+   Quiet mode (Settings > Appearance, sets <html data-quiet>) turns this off. */
+:root:not([data-quiet]) .avatar {
+  color: #ffffff; /* brand-ignore: initials on a member color */
+  background: var(--member-color, var(--ui-avatar-bg));
+}

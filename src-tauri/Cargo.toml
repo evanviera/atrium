@@ -1,0 +1,40 @@
+[package]
+name = "atrium"
+version = "0.1.0"
+description = "A calm place for a team to talk"
+authors = ["Atrium"]
+edition = "2021"
+
+[lib]
+name = "atrium_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "atrium"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+notify = "8"
+rfd = "0.15"
+open = "5"
+getrandom = "0.3"
+ed25519-dalek = "2"
+tauri-plugin-notification = "2"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true
