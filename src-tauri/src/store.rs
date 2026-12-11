@@ -179,3 +179,33 @@ pub fn append_cache(data_dir: &Path, workspace: &str, lines: &[String]) -> Resul
     }
     f.write_all(buf.as_bytes()).map_err(|e| e.to_string())
 }
+
+/// Images: `files/<sha256 hex>.<ext>`. Named by content, so never overwritten.
+pub fn is_image_path(rel: &str) -> bool {
+    let Some(name) = rel.strip_prefix("files/") else { return false };
+    let Some((hash, ext)) = name.split_once('.') else { return false };
+    is_hex(hash, 64) && matches!(ext, "png" | "jpg" | "gif" | "webp")
+}
+
+/// Where an image lives: the shared folder, or the device's cache without one.
+pub fn image_file(data_dir: &Path, workspace: &str, folder: Option<&Path>, rel: &str) -> Result<PathBuf, String> {
+    if !is_image_path(rel) {
+        return Err(format!("Not an image path: {rel}"));
+    }
+    match folder {
+        Some(f) => safe_join(f, rel),
+        None => Ok(cache_file(data_dir, workspace)?.parent().unwrap().join(rel)),
+    }
+}
+
+pub fn save_image(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if path.exists() {
+        return Ok(());
+    }
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let tmp = path.with_extension("part");
+    fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, path).map_err(|e| e.to_string())
+}

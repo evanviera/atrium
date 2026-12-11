@@ -62,7 +62,7 @@ export function CatchUp({ ws, onOpen }: { ws: WorkspaceState; onOpen(room: strin
                   <span className="message-author">{displayName(view, m.author)}</span>
                   {m.replyTo && <span className="muted"> replied in a thread</span>}
                   <div className="message-text">
-                    <RichText text={m.text} people={people} me={me} />
+                    {m.text ? <RichText text={m.text} people={people} me={me} /> : <span className="muted">Posted {m.images.length === 1 ? "an image" : `${m.images.length} images`}</span>}
                   </div>
                 </div>
               </div>

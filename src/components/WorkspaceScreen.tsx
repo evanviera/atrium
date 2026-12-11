@@ -8,6 +8,7 @@ import { useWorkspace } from "./useWorkspace.js";
 import { Sidebar } from "./Sidebar.js";
 import { RoomView } from "./RoomView.js";
 import { CatchUp } from "./CatchUp.js";
+import { SearchView } from "./SearchView.js";
 import { SettingsDialog } from "./SettingsDialog.js";
 import { NewChannelDialog } from "./NewChannelDialog.js";
 import { PeoplePicker } from "./PeoplePicker.js";
@@ -26,17 +27,28 @@ interface Props {
 }
 
 export const CATCH_UP = "catch-up";
+export const SEARCH = "search";
 
 export function WorkspaceScreen({ backend, secret, config, workspaces, prefs, setPrefs, onSwitch, onAddWorkspace, onUpdate, onLeave }: Props) {
   const roomKey = `atrium:room:${config.id}`;
   const [room, setRoomState] = useState<string>(() => localStorage.getItem(roomKey) ?? "general");
   const [dialog, setDialog] = useState<"settings" | "channel" | "dm" | null>(null);
-  const ws = useWorkspace(backend, config, secret, prefs.notify, room, (seq) => onUpdate({ relaySeq: seq }));
+  const [focus, setFocus] = useState<{ id: string; threadOf?: string; n: number } | null>(null);
+  const ws = useWorkspace(
+    backend,
+    config,
+    secret,
+    prefs.notify,
+    room,
+    (seq) => onUpdate({ relaySeq: seq }),
+    (linkTokens) => onUpdate({ linkTokens })
+  );
   const { view, me, publish } = ws;
 
   const setRoom = (r: string) => {
     localStorage.setItem(roomKey, r);
     setRoomState(r);
+    setFocus(null);
   };
 
   // First run: send your name, and in a new workspace make #general.
@@ -45,6 +57,11 @@ export function WorkspaceScreen({ backend, secret, config, workspaces, prefs, se
     const setup = config.setup;
     onUpdate({ setup: undefined });
     void (async () => {
+      // Another computer of someone already here: ask to be them (their computer confirms).
+      if (setup.linkTo) {
+        await publish({ kind: "link", room: WORKSPACE_ROOM, content: "", tags: [["as", setup.linkTo.person], ["t", setup.linkTo.token]] });
+        return;
+      }
       if (!view.profiles.has(me)) await publish({ kind: "profile", room: WORKSPACE_ROOM, content: setup.name });
       if (setup.createGeneral && view.channels.length === 0)
         await publish({ kind: "channel", room: WORKSPACE_ROOM, tags: [["c", "general"], ["name", "general"]], content: "Everything that isn't somewhere else." });
@@ -60,11 +77,16 @@ export function WorkspaceScreen({ backend, secret, config, workspaces, prefs, se
         e.preventDefault();
         setDialog("settings");
       }
+      if (e.key.toLowerCase() === "f" && !e.shiftKey) {
+        e.preventDefault();
+        setRoom(SEARCH);
+      }
     };
     window.addEventListener("keydown", onKey);
     const offMenu = backend.on("menu", (cmd) => {
       if (cmd === "settings") setDialog("settings");
       if (cmd === "catch-up") setRoom(CATCH_UP);
+      if (cmd === "search") setRoom(SEARCH);
       if (cmd === "new-channel") setDialog("channel");
       if (cmd === "new-dm") setDialog("dm");
     });
@@ -77,10 +99,10 @@ export function WorkspaceScreen({ backend, secret, config, workspaces, prefs, se
 
   const people = useMemo(() => [...view.profiles.values()].sort((a, b) => a.name.localeCompare(b.name)), [view.profiles]);
   const channel = view.channels.find((c) => c.id === room && !c.archived);
-  const validRoom = room === CATCH_UP || !!channel || (isDm(room) && room.split(":").includes(me));
+  const validRoom = room === CATCH_UP || room === SEARCH || !!channel || (isDm(room) && room.split(":").includes(me));
   const activeRoom = validRoom ? room : view.channels.find((c) => !c.archived)?.id ?? CATCH_UP;
 
-  const title = channel ? `# ${channel.name}` : isDm(activeRoom) ? displayName(view, dmPeer(activeRoom, me)) : "Catch up";
+  const title = channel ? `# ${channel.name}` : isDm(activeRoom) ? displayName(view, dmPeer(activeRoom, me)) : activeRoom === SEARCH ? "Search" : "Catch up";
 
   const createChannel = async (name: string, purpose: string) => {
     let id = slugify(name);
@@ -107,8 +129,16 @@ export function WorkspaceScreen({ backend, secret, config, workspaces, prefs, se
       <main className="main" aria-label={title}>
         {activeRoom === CATCH_UP ? (
           <CatchUp ws={ws} onOpen={setRoom} />
+        ) : activeRoom === SEARCH ? (
+          <SearchView
+            ws={ws}
+            onOpen={(r, id, threadOf) => {
+              setRoom(r);
+              setFocus({ id, threadOf, n: Date.now() });
+            }}
+          />
         ) : (
-          <RoomView key={activeRoom} ws={ws} room={activeRoom} channel={channel} people={people} title={title} />
+          <RoomView key={activeRoom} ws={ws} room={activeRoom} channel={channel} people={people} title={title} focus={focus} />
         )}
       </main>
       {dialog === "settings" && (

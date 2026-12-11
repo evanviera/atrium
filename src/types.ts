@@ -10,7 +10,9 @@ export interface WorkspaceConfig {
   /** Relay sequence of the last envelope received. */
   relaySeq: number;
   /** First-run steps still to send once the workspace opens. */
-  setup?: { name: string; createGeneral: boolean };
+  setup?: { name: string; createGeneral: boolean; linkTo?: { person: string; token: string } };
+  /** Link codes this device has handed out and not seen used yet. */
+  linkTokens?: string[];
 }
 
 export interface AppConfig {

@@ -119,6 +119,52 @@ fn watch_folder(app: AppHandle, state: State<AppState>, folder: Option<String>) 
     Ok(())
 }
 
+fn header(request: &tauri::ipc::Request, name: &str) -> String {
+    let raw = request.headers().get(name).and_then(|v| v.to_str().ok()).unwrap_or_default();
+    percent_decode(raw)
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Save an image (the body). Headers: x-workspace, x-folder ("" = none), x-path.
+#[tauri::command]
+fn save_file(state: State<AppState>, request: tauri::ipc::Request) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected the file's bytes".into());
+    };
+    let folder = header(&request, "x-folder");
+    let folder = (!folder.is_empty()).then(|| PathBuf::from(folder));
+    let path = store::image_file(&state.data_dir, &header(&request, "x-workspace"), folder.as_deref(), &header(&request, "x-path"))?;
+    store::save_image(&path, bytes)
+}
+
+/// An image's bytes, or nothing if it isn't on this computer yet.
+#[tauri::command]
+async fn load_file(app: AppHandle, workspace: String, folder: Option<String>, path: String) -> Result<tauri::ipc::Response, String> {
+    let data_dir = app.state::<AppState>().data_dir.clone();
+    blocking(move || {
+        let file = store::image_file(&data_dir, &workspace, folder.as_deref().map(std::path::Path::new), &path)?;
+        Ok(tauri::ipc::Response::new(std::fs::read(file).unwrap_or_default()))
+    })
+    .await?
+}
+
 #[tauri::command]
 fn reveal_folder(folder: String) -> Result<(), String> {
     open::that_detached(folder).map_err(|e| e.to_string())
@@ -157,6 +203,8 @@ pub fn run() {
             read_cache,
             append_cache,
             watch_folder,
+            save_file,
+            load_file,
             reveal_folder,
             restart_app
         ])

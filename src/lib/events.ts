@@ -8,9 +8,9 @@ import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 // author's device key signs that id, so anyone holding a copy (the relay, a
 // teammate, the shared folder) can check who wrote it.
 
-export type Kind = "message" | "edit" | "delete" | "react" | "now" | "channel" | "profile";
+export type Kind = "message" | "edit" | "delete" | "react" | "now" | "channel" | "profile" | "link";
 
-export const KINDS: readonly Kind[] = ["message", "edit", "delete", "react", "now", "channel", "profile"];
+export const KINDS: readonly Kind[] = ["message", "edit", "delete", "react", "now", "channel", "profile", "link"];
 
 /** Workspace-level events (channels and profiles) live in this room. */
 export const WORKSPACE_ROOM = "workspace";
@@ -71,6 +71,7 @@ export function verifyEvent(e: unknown): e is AtriumEvent {
   if (!KINDS.includes(v.kind)) return false;
   if (typeof v.room !== "string" || v.room.length === 0 || v.room.length > 200) return false;
   if (typeof v.content !== "string" || v.content.length > 40_000) return false;
+  if (JSON.stringify(v.tags ?? []).length > 120_000) return false;
   if (!Array.isArray(v.tags) || !v.tags.every((t) => Array.isArray(t) && t.every((x) => typeof x === "string"))) return false;
   if (eventId(v) !== v.id) return false;
   try {

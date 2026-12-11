@@ -5,6 +5,8 @@ import { RichText } from "../lib/richText.js";
 import { ago, clock } from "../lib/time.js";
 import { Avatar } from "./Avatar.js";
 import { Composer } from "./Composer.js";
+import { MessageImages } from "./MessageImages.js";
+import type { ImageRef } from "../lib/images";
 
 interface Props {
   m: Message;
@@ -16,7 +18,8 @@ interface Props {
   /** Top-level messages only: whether its replies are unfolded. */
   threadOpen?: boolean;
   onToggleThread?: () => void;
-  onReply?: (text: string) => Promise<void>;
+  onReply?: (text: string, images: File[]) => Promise<void>;
+  imageUrl(ref: ImageRef): Promise<string | null>;
   onEdit(id: string | null): void;
   onSaveEdit(m: Message, text: string): void;
   onDelete(m: Message): void;
@@ -24,7 +27,7 @@ interface Props {
 }
 
 export function MessageItem(props: Props) {
-  const { m, view, me, people, grouped, editing, threadOpen, onToggleThread, onReply, onEdit, onSaveEdit, onDelete, onReact } = props;
+  const { m, view, me, people, grouped, editing, threadOpen, onToggleThread, onReply, onEdit, onSaveEdit, onDelete, onReact, imageUrl } = props;
   const [picker, setPicker] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const name = displayName(view, m.author);
@@ -34,7 +37,7 @@ export function MessageItem(props: Props) {
   const mentionsMe = m.mentions.includes(me) && !mine;
 
   return (
-    <article className={`message${grouped ? " grouped" : ""}${mentionsMe ? " for-me" : ""}${isReply ? " reply" : ""}`} data-testid="message" aria-label={`${name}, ${clock(m.at)}`}>
+    <article className={`message${grouped ? " grouped" : ""}${mentionsMe ? " for-me" : ""}${isReply ? " reply" : ""}`} data-testid="message" data-id={m.id} aria-label={`${name}, ${clock(m.at)}`}>
       <div className="message-gutter">{grouped ? <time className="message-time-hover">{clock(m.at)}</time> : <Avatar name={name} pubkey={m.author} small={isReply} />}</div>
       <div className="message-body">
         {!grouped && (
@@ -48,10 +51,15 @@ export function MessageItem(props: Props) {
         ) : editing === m.id ? (
           <Composer people={people} initial={m.text} placeholder="Edit message" autoFocus onSend={async (t) => onSaveEdit(m, t)} onCancel={() => onEdit(null)} saveLabel="Save" />
         ) : (
-          <div className="message-text">
-            <RichText text={m.text} people={people} me={me} />
-            {m.edited && <span className="edited"> (edited)</span>}
-          </div>
+          <>
+            {(m.text || m.edited) && (
+              <div className="message-text">
+                <RichText text={m.text} people={people} me={me} />
+                {m.edited && <span className="edited"> (edited)</span>}
+              </div>
+            )}
+            {m.images.length > 0 && <MessageImages images={m.images} imageUrl={imageUrl} />}
+          </>
         )}
         {m.reactions.length > 0 && (
           <div className="reactions">
@@ -82,7 +90,7 @@ export function MessageItem(props: Props) {
                 <MessageItem key={r.id} {...props} m={r} grouped={false} threadOpen={false} onToggleThread={undefined} onReply={undefined} />
               )
             )}
-            {onReply && <Composer people={people} placeholder="Reply…" autoFocus={live.length === 0} onSend={onReply} compact />}
+            {onReply && <Composer people={people} placeholder="Reply…" autoFocus={live.length === 0} onSend={onReply} images compact />}
           </div>
         )}
       </div>

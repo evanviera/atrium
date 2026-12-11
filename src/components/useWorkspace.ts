@@ -6,25 +6,42 @@ import { isDm, tagsOf } from "../lib/events.js";
 import type { RelayStatus } from "../lib/session";
 import { Session } from "../lib/session.js";
 import type { WorkspaceView } from "../lib/state";
-import { buildView, displayName } from "../lib/state.js";
+import { buildView, displayName, personOf } from "../lib/state.js";
 import type { ReadMarks } from "../lib/prefs";
+import type { ImageRef } from "../lib/images";
+import { fullImageUrl, imagePath } from "../lib/images.js";
 import { loadReadMarks, saveReadMarks } from "../lib/prefs.js";
 
 export interface WorkspaceState {
   session: Session | null;
+  /** You, as a person (your first computer's key; the same on every linked computer). */
   me: string;
+  /** This computer's own key. */
+  device: string;
   view: WorkspaceView;
   status: RelayStatus;
   loading: boolean;
   marks: ReadMarks;
   publish(draft: Draft): Promise<AtriumEvent | null>;
+  /** Save an image's full file (shared folder, or cache) before posting it. */
+  saveImage(ref: ImageRef, bytes: Uint8Array): Promise<void>;
+  /** The full image, if it's on this computer yet. */
+  imageUrl(ref: ImageRef): Promise<string | null>;
   markRead(room: string): void;
   markAllRead(): void;
   isUnread(room: string): boolean;
 }
 
 /** Opens a workspace session and keeps React state in step with it. */
-export function useWorkspace(backend: Backend, config: WorkspaceConfig, secret: string, notify: NotifyLevel, activeRoom: string | null, onSeq: (seq: number) => void): WorkspaceState {
+export function useWorkspace(
+  backend: Backend,
+  config: WorkspaceConfig,
+  secret: string,
+  notify: NotifyLevel,
+  activeRoom: string | null,
+  onSeq: (seq: number) => void,
+  onLinkTokens: (tokens: string[]) => void
+): WorkspaceState {
   const [session, setSession] = useState<Session | null>(null);
   const [view, setView] = useState<WorkspaceView>(() => buildView([]));
   const [status, setStatus] = useState<RelayStatus>("connecting");
@@ -36,13 +53,21 @@ export function useWorkspace(backend: Backend, config: WorkspaceConfig, secret: 
   activeRef.current = activeRoom;
   const seqRef = useRef(onSeq);
   seqRef.current = onSeq;
+  const linkRef = useRef(onLinkTokens);
+  linkRef.current = onLinkTokens;
 
   useEffect(() => {
     let seqTimer: ReturnType<typeof setTimeout> | null = null;
-    const s = new Session(backend, { ...config }, secret, (seq) => {
-      if (seqTimer) clearTimeout(seqTimer);
-      seqTimer = setTimeout(() => seqRef.current(seq), 1000);
-    });
+    const s = new Session(
+      backend,
+      { ...config },
+      secret,
+      (seq) => {
+        if (seqTimer) clearTimeout(seqTimer);
+        seqTimer = setTimeout(() => seqRef.current(seq), 1000);
+      },
+      (tokens) => linkRef.current(tokens)
+    );
     setSession(s);
     setLoading(true);
     setMarks(loadReadMarks(config.id));
@@ -69,18 +94,21 @@ export function useWorkspace(backend: Backend, config: WorkspaceConfig, secret: 
 
   /** Notifications are off by default except DMs and @mentions. */
   function maybeNotify(e: AtriumEvent, s: Session) {
-    if (e.kind !== "message" || e.pubkey === s.me) return;
+    if (e.kind !== "message" || personOf(s.view, e.pubkey) === s.person) return;
     const level = notifyRef.current;
     if (level === "none") return;
-    const forMe = isDm(e.room) || tagsOf(e, "p").includes(s.me);
+    const forMe = isDm(e.room) || tagsOf(e, "p").includes(s.person);
     if (level === "mentions" && !forMe) return;
     if (document.hasFocus() && activeRef.current === e.room) return;
-    const who = displayName(s.view, e.pubkey);
+    const who = displayName(s.view, personOf(s.view, e.pubkey));
     const where = isDm(e.room) ? who : `${who} in #${s.view.channels.find((c) => c.id === e.room)?.name ?? e.room}`;
     void backend.notify(where, e.content.slice(0, 200));
   }
 
   const publish = useCallback(async (draft: Draft) => (session ? session.publish(draft) : null), [session]);
+
+  const saveImage = useCallback((ref: ImageRef, bytes: Uint8Array) => backend.saveFile(config.id, config.folder, imagePath(ref), bytes), [backend, config.id, config.folder]);
+  const imageUrl = useCallback((ref: ImageRef) => fullImageUrl(backend, config.id, config.folder, ref), [backend, config.id, config.folder]);
 
   const markRead = useCallback(
     (room: string) => {
@@ -102,7 +130,8 @@ export function useWorkspace(backend: Backend, config: WorkspaceConfig, secret: 
     setMarks(next);
   }, [view, config.id]);
 
-  const me = session?.me ?? "";
+  const device = session?.me ?? "";
+  const me = session ? personOf(view, device) : "";
   const isUnread = useCallback(
     (room: string) => {
       const l = view.latest.get(room);
@@ -116,5 +145,5 @@ export function useWorkspace(backend: Backend, config: WorkspaceConfig, secret: 
     if (activeRoom && document.hasFocus()) markRead(activeRoom);
   }, [activeRoom, view, markRead]);
 
-  return useMemo(() => ({ session, me, view, status, loading, marks, publish, markRead, markAllRead, isUnread }), [session, me, view, status, loading, marks, publish, markRead, markAllRead, isUnread]);
+  return useMemo(() => ({ session, me, device, view, status, loading, marks, publish, saveImage, imageUrl, markRead, markAllRead, isUnread }), [session, me, device, view, status, loading, marks, publish, saveImage, imageUrl, markRead, markAllRead, isUnread]);
 }

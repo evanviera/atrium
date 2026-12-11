@@ -1,10 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Profile } from "../lib/state";
+import { extOf, MAX_IMAGES } from "../lib/images.js";
 
 interface Props {
   people: Profile[];
   placeholder: string;
-  onSend(text: string): Promise<void>;
+  onSend(text: string, images: File[]): Promise<void>;
+  /** Allow attaching images (paste, drop or the + button). Off while editing. */
+  images?: boolean;
   onCancel?: () => void;
   /** Up arrow in an empty composer edits your last message. */
   onEditLast?: () => void;
@@ -15,8 +18,30 @@ interface Props {
 }
 
 /** Enter sends, Shift+Enter adds a line, @ suggests people, Esc cancels an edit. */
-export function Composer({ people, placeholder, onSend, onCancel, onEditLast, initial = "", autoFocus, compact, saveLabel }: Props) {
+export function Composer({ people, placeholder, onSend, onCancel, onEditLast, initial = "", autoFocus, compact, saveLabel, images: allowImages }: Props) {
   const [text, setText] = useState(initial);
+  const [files, setFiles] = useState<{ file: File; url: string }[]>([]);
+  const [note, setNote] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const pickRef = useRef<HTMLInputElement>(null);
+
+  const addFiles = (list: Iterable<File>) => {
+    if (!allowImages) return;
+    const ok: File[] = [];
+    for (const f of list) {
+      if (extOf(f)) ok.push(f);
+      else setNote(`${f.name || "That file"} isn't an image. Atrium posts PNG, JPEG, GIF and WebP.`);
+    }
+    if (ok.length) setNote(null);
+    setFiles((cur) => [...cur, ...ok.map((file) => ({ file, url: URL.createObjectURL(file) }))].slice(0, MAX_IMAGES));
+    ref.current?.focus();
+  };
+
+  const removeFile = (i: number) =>
+    setFiles((cur) => {
+      URL.revokeObjectURL(cur[i].url);
+      return cur.filter((_, k) => k !== i);
+    });
   const [pick, setPick] = useState(0);
   const [caret, setCaret] = useState(initial.length);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -45,10 +70,19 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
 
   const submit = async () => {
     const t = text.trim();
-    if (!t) return;
+    if (!t && files.length === 0) return;
+    const sending = files;
     setText("");
     setCaret(0);
-    await onSend(t);
+    setFiles([]);
+    try {
+      await onSend(t, sending.map((f) => f.file));
+      sending.forEach((f) => URL.revokeObjectURL(f.url));
+    } catch (e) {
+      setText(t);
+      setFiles(sending);
+      setNote(e instanceof Error ? e.message : String(e));
+    }
   };
 
   const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -77,7 +111,21 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
   };
 
   return (
-    <div className={`composer${compact ? " compact" : ""}`}>
+    <div
+      className={`composer${compact ? " compact" : ""}${dragging ? " dragging" : ""}`}
+      onDragOver={(e) => {
+        if (!allowImages || !e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        if (!allowImages) return;
+        e.preventDefault();
+        setDragging(false);
+        addFiles(e.dataTransfer.files);
+      }}
+    >
       {matches.length > 0 && (
         <ul className="mention-list" role="listbox">
           {matches.map((p, i) => (
@@ -86,6 +134,39 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
             </li>
           ))}
         </ul>
+      )}
+      {files.length > 0 && (
+        <div className="attachments">
+          {files.map((f, i) => (
+            <span className="attachment" key={f.url}>
+              <img src={f.url} alt={f.file.name} />
+              <button className="attachment-remove" onClick={() => removeFile(i)} aria-label={`Remove ${f.file.name}`}>
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      {note && <p className="composer-note">{note}</p>}
+      <div className="composer-row">
+      {allowImages && (
+        <>
+          <button className="icon-btn attach" onClick={() => pickRef.current?.click()} aria-label="Add images" title="Add images">
+            +
+          </button>
+          <input
+            ref={pickRef}
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            multiple
+            hidden
+            data-testid="image-input"
+            onChange={(e) => {
+              addFiles(e.target.files ?? []);
+              e.target.value = "";
+            }}
+          />
+        </>
       )}
       <textarea
         ref={ref}
@@ -100,13 +181,21 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
         }}
         onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
         onKeyDown={onKey}
+        onPaste={(e) => {
+          const imgs = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
+          if (imgs.length && allowImages) {
+            e.preventDefault();
+            addFiles(imgs);
+          }
+        }}
       />
+      </div>
       {saveLabel ? (
         <div className="composer-actions">
           <button className="btn ghost small" onClick={onCancel}>
             Cancel
           </button>
-          <button className="btn primary small" onClick={() => void submit()} disabled={!text.trim()}>
+          <button className="btn primary small" onClick={() => void submit()} disabled={!text.trim() && files.length === 0}>
             {saveLabel}
           </button>
         </div>

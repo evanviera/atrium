@@ -1,12 +1,13 @@
+import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
 import type { Backend } from "../ipc";
 import type { WorkspaceConfig } from "../types";
 import type { AtriumEvent, Draft } from "./events";
-import { dmPeer, isDm, parseLines, publicKeyOf, signEvent } from "./events.js";
+import { dmPeer, isDm, parseLines, publicKeyOf, signEvent, tag, WORKSPACE_ROOM } from "./events.js";
 import type { Envelope } from "./envelope";
 import { dmKey, open, relayRoom, seal, signHello } from "./envelope.js";
 import { folderPath, isHistoryFile } from "./folder.js";
 import type { WorkspaceView } from "./state";
-import { buildView } from "./state.js";
+import { buildView, personOf } from "./state.js";
 
 // One open workspace: its events, the relay connection and the folder.
 //
@@ -44,9 +45,15 @@ export class Session {
     private backend: Backend,
     public config: WorkspaceConfig,
     private secret: string,
-    private saveSeq: (seq: number) => void
+    private saveSeq: (seq: number) => void,
+    private saveLinkTokens: (tokens: string[]) => void = () => {}
   ) {
     this.me = publicKeyOf(secret);
+  }
+
+  /** The person this device belongs to (itself, until it's linked to someone). */
+  get person(): string {
+    return personOf(this.view, this.me);
   }
 
   subscribe(fn: Listener): () => void {
@@ -65,6 +72,7 @@ export class Session {
     for (const e of fresh) this.events.set(e.id, e);
     this.view = buildView(this.events.values());
     this.emit({ events: fresh, live });
+    this.confirmLinks(fresh);
     return fresh;
   }
 
@@ -95,6 +103,27 @@ export class Session {
     this.add(files.flatMap((f) => parseLines(f.text)), false);
   }
 
+  /** A computer that used one of this device's link codes asks to join us:
+   *  confirm it, once, so it becomes the same person. */
+  private confirmLinks(fresh: AtriumEvent[]) {
+    for (const e of fresh) {
+      if (e.kind !== "link" || e.room !== WORKSPACE_ROOM) continue;
+      const token = tag(e, "t");
+      if (!token || tag(e, "as") !== this.person || !(this.config.linkTokens ?? []).includes(token)) continue;
+      this.config.linkTokens = (this.config.linkTokens ?? []).filter((t) => t !== token);
+      this.saveLinkTokens(this.config.linkTokens);
+      void this.publish({ kind: "link", room: WORKSPACE_ROOM, content: "", tags: [["add", e.pubkey]] });
+    }
+  }
+
+  /** A one-time code for linking another computer to this person. */
+  newLinkToken(): string {
+    const token = bytesToHex(randomBytes(12));
+    this.config.linkTokens = [...(this.config.linkTokens ?? []).slice(-4), token];
+    this.saveLinkTokens(this.config.linkTokens);
+    return token;
+  }
+
   /** Sign and send something. Returns the event. */
   async publish(draft: Draft): Promise<AtriumEvent> {
     const event = signEvent(draft, this.secret);
@@ -109,27 +138,28 @@ export class Session {
         console.warn("Couldn't write to the shared folder", e);
       }
     }
-    this.send(this.sealFor(event));
+    for (const env of this.sealFor(event)) this.send(env);
     return event;
   }
 
-  private sealFor(event: AtriumEvent): Envelope {
+  /** Channel events: one envelope for everyone. DMs: one per device of the
+   *  other person, and one per other device of yours. */
+  private sealFor(event: AtriumEvent): Envelope[] {
     const room = relayRoom(this.config.key);
-    if (isDm(event.room)) {
-      const peer = dmPeer(event.room, this.me);
-      return seal(event, dmKey(this.secret, peer), room, this.secret, peer);
-    }
-    return seal(event, this.config.key, room, this.secret);
+    if (!isDm(event.room)) return [seal(event, this.config.key, room, this.secret)];
+    const peer = dmPeer(event.room, this.person);
+    const targets = new Set([...(this.view.devices.get(peer) ?? [peer]), ...(this.view.devices.get(this.person) ?? [])]);
+    targets.delete(this.me);
+    return [...targets].map((to) => seal(event, dmKey(this.secret, to), room, this.secret, to));
   }
 
   private openEnvelope(env: Envelope): AtriumEvent | null {
     if (env.to) {
-      const peer = env.from === this.me ? env.to : env.from;
+      const other = env.from === this.me ? env.to : env.from;
       if (env.to !== this.me && env.from !== this.me) return null;
-      const event = open(env, dmKey(this.secret, peer));
-      // A DM must be in the room of exactly these two people.
-      if (!event || !isDm(event.room) || !event.room.split(":").includes(this.me) || !event.room.split(":").includes(peer)) return null;
-      return event;
+      const event = open(env, dmKey(this.secret, other));
+      // The view checks the author is one of the room's two people (links may still be arriving).
+      return event && isDm(event.room) ? event : null;
     }
     const event = open(env, this.config.key);
     return event && !isDm(event.room) ? event : null;

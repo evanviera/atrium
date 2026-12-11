@@ -31,7 +31,7 @@ device A ──sealed, signed──▶ relay (Cloudflare DO per room) ──▶ 
 | --- | --- | --- | --- |
 | 1 | Relay host | Cloudflare Workers + Durable Objects (hibernating WebSockets) | |
 | 2 | Accounts / sign-in | None yet: device keys plus an invite link that carries the workspace key | Milestone 2: sign-in (Supabase or similar) that maps people to device keys |
-| 3 | Key backup / new device | Each device is its own identity (its own name in the workspace) | Milestone 2: link devices to one account; key backup |
+| 3 | Key backup / new device | Each computer has its own key; a one-time link code makes another computer the same person (it claims, a computer of that person confirms) | Sign-in, unlinking, recovery when all computers are lost |
 | 4 | Group encryption | One workspace key, shared by invite | Rotate on member removal; MLS-style later |
 | 5 | Buffer length | 3 days, 20,000 envelopes per room | |
 | 6 | Folder required? | No. Without one, history is the relay buffer plus the device's cache; Settings can add a folder later (your own past messages are written into it) | |
@@ -40,7 +40,7 @@ device A ──sealed, signed──▶ relay (Cloudflare DO per room) ──▶ 
 | 9 | Edits and deletes | New events. The original line stays in the folder; Atrium hides it, and the delete confirmation says so | |
 | 10 | Limits | 12 channels; 👍 ❤️ 😂 🎉 👀 ✅ | Revisit with use |
 | 11 | Mobile | Desktop first | |
-| 12 | Files and images | Not in 0.1 | Milestone 2: saved in the folder, posted large, Snapback-style markup |
+| 12 | Files and images | Images only: full file in the shared folder (or the device cache) as `files/<sha256>.<ext>`; a preview of up to 640px rides inside the signed message, so it shows before the folder syncs and for people without a folder | Snapback-style markup |
 | 13 | Who it's for | Studio team first (invite links are fine at that size) | |
 | 14 | Pricing | Free | |
 

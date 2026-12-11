@@ -20,6 +20,9 @@ See [docs/plan.md](docs/plan.md) for the design and [docs/roadmap.md](docs/roadm
 | --- | --- |
 | Start or join a workspace | First launch. To join, paste an invite link from a teammate (Settings > Copy link) |
 | Send | Enter. Shift+Enter for a new line. `**bold**`, `_italic_`, `` `code` ``, ```` ``` ```` blocks, links |
+| Post images | Paste, drop on the message box, or +. They post large; click to see them full size |
+| Search | ⌘F. Every channel and your DMs, threads included |
+| Use another computer | Settings > Add another computer, then paste the code on the other computer. Both are you |
 | Mention someone | Type `@` and pick a name. They're notified (by default only DMs and mentions notify) |
 | Reply in a thread | Hover a message > ↩. Replies unfold in the channel, under the message |
 | React | Hover > ☺. Six reactions, no custom emoji |

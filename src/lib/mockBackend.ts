@@ -66,6 +66,17 @@ export function mockBackend(): Backend {
       set(`cache:${workspace}`, (get(`cache:${workspace}`) ?? "") + lines.map((l) => `${l}\n`).join(""));
     },
     async watchFolder() {},
+    async saveFile(workspace, folder, path, bytes) {
+      let bin = "";
+      for (const b of bytes) bin += String.fromCharCode(b);
+      set(folder ? fileKey(folder, path) : `cachefile:${workspace}:${path}`, btoa(bin));
+    },
+    async loadFile(workspace, folder, path) {
+      const v = get(folder ? fileKey(folder, path) : `cachefile:${workspace}:${path}`);
+      if (!v) return null;
+      const bin = atob(v);
+      return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    },
     async notify(title, body) {
       // Recorded for the e2e tests; the browser build doesn't pop anything up.
       const list = JSON.parse(get("notified") ?? "[]") as string[];

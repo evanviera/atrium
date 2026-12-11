@@ -160,3 +160,58 @@ describe("relay", () => {
     expect(a.got).toEqual([{ t: "closed" }]);
   });
 });
+
+describe("linked computers", () => {
+  const laptop = newSecret();
+  const LAPTOP = publicKeyOf(laptop);
+  const ws = "workspace";
+
+  it("needs both the claim and a confirmation from that person", () => {
+    const at = 2_000_000_000_000;
+    const name = signEvent({ kind: "profile", room: ws, content: "Ann", at }, ann);
+    const claim = signEvent({ kind: "link", room: ws, content: "", tags: [["as", ANN], ["t", "x"]], at: at + 1 }, laptop);
+    const fromLaptop = signEvent({ kind: "message", room: "general", content: "from my laptop", at: at + 3 }, laptop);
+    // Without confirmation the laptop is its own (nameless) person.
+    expect(buildView([name, claim, fromLaptop]).rooms.get("general")![0].author).toBe(LAPTOP);
+    // Bo can't confirm it for Ann.
+    const boConfirms = signEvent({ kind: "link", room: ws, content: "", tags: [["add", LAPTOP]], at: at + 2 }, bo);
+    expect(buildView([name, claim, boConfirms, fromLaptop]).rooms.get("general")![0].author).toBe(LAPTOP);
+    const annConfirms = signEvent({ kind: "link", room: ws, content: "", tags: [["add", LAPTOP]], at: at + 2 }, ann);
+    const view = buildView([fromLaptop, annConfirms, claim, name]);
+    expect(view.rooms.get("general")![0].author).toBe(ANN);
+    expect(view.devices.get(ANN)).toEqual(expect.arrayContaining([ANN, LAPTOP]));
+    // The laptop may edit what Ann wrote on her desktop.
+    const m = signEvent({ kind: "message", room: "general", content: "typo", at: at + 4 }, ann);
+    const fix = signEvent({ kind: "edit", room: "general", content: "fixed", tags: [["e", m.id]], at: at + 5 }, laptop);
+    expect(buildView([name, claim, annConfirms, m, fix]).rooms.get("general")!.find((x) => x.id === m.id)!.text).toBe("fixed");
+  });
+
+  it("ignores a DM whose author isn't in the room", () => {
+    const fake = signEvent({ kind: "message", room: dmRoom(ANN, publicKeyOf(cy)), content: "hi", at: 1 }, bo);
+    expect(buildView([fake]).rooms.get(dmRoom(ANN, publicKeyOf(cy)))).toBeUndefined();
+  });
+
+  it("link codes round-trip", () => {
+    const i = { id: "w1", name: "Studio", key: newWorkspaceKey(), relay: "wss://r", link: { person: ANN, personName: "Ann", token: "abc" } };
+    expect(parseInvite(makeInvite(i))).toEqual(i);
+  });
+});
+
+describe("search", async () => {
+  const { search } = await import("../../src/lib/search");
+  it("finds every word, in replies and by name, newest first, not others' DMs", () => {
+    const at = 1_000;
+    const evs = [
+      signEvent({ kind: "channel", room: "workspace", tags: [["c", "general"]], content: "", at }, ann),
+      signEvent({ kind: "profile", room: "workspace", content: "Bo Berg", at }, bo),
+      signEvent({ kind: "message", room: "general", content: "The pitch board is ready", at: at + 1 }, ann)
+    ];
+    const root = evs[2];
+    evs.push(signEvent({ kind: "message", room: "general", content: "board looks great", tags: [["reply", root.id]], at: at + 2 }, bo));
+    evs.push(signEvent({ kind: "message", room: dmRoom(BO, publicKeyOf(cy)), content: "secret board", at: at + 3 }, bo));
+    const view = buildView(evs);
+    expect(search(view, ANN, "BOARD").map((h) => h.message.text)).toEqual(["board looks great", "The pitch board is ready"]);
+    expect(search(view, ANN, "berg great")).toHaveLength(1);
+    expect(search(view, ANN, "")).toEqual([]);
+  });
+});

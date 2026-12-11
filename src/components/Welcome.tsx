@@ -25,7 +25,8 @@ export function Welcome({ backend, onDone, onCancel }: Props) {
   const [busy, setBusy] = useState(false);
 
   const parsed = parseInvite(invite);
-  const ready = name.trim() && (mode === "create" ? wsName.trim() : parsed);
+  const linking = mode === "join" && !!parsed?.link;
+  const ready = (linking || name.trim()) && (mode === "create" ? wsName.trim() : parsed);
 
   const pick = async () => {
     const f = await backend.pickFolder();
@@ -53,7 +54,8 @@ export function Welcome({ backend, onDone, onCancel }: Props) {
           await backend.writeText(folder, "atrium.json", manifestText({ id: parsed.id, name: parsed.name, relay: parsed.relay }));
           await backend.writeText(folder, "AGENTS.md", AGENTS_MD);
         }
-        onDone({ id: parsed.id, name: parsed.name, key: parsed.key, relay: parsed.relay, folder, relaySeq: 0, setup: { name: name.trim(), createGeneral: false } });
+        const setup = parsed.link ? { name: parsed.link.personName, createGeneral: false, linkTo: { person: parsed.link.person, token: parsed.link.token } } : { name: name.trim(), createGeneral: false };
+        onDone({ id: parsed.id, name: parsed.name, key: parsed.key, relay: parsed.relay, folder, relaySeq: 0, setup });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -82,12 +84,12 @@ export function Welcome({ backend, onDone, onCancel }: Props) {
         ) : (
           <label className="field">
             <span>Invite link</span>
-            <input autoFocus value={invite} onChange={(e) => setInvite(e.target.value)} placeholder="atrium:join/…" />
+            <input autoFocus value={invite} onChange={(e) => setInvite(e.target.value)} placeholder="atrium:join/… or atrium:link/…" />
             {invite && !parsed && <small className="field-error">That doesn't look like an Atrium invite link.</small>}
-            {parsed && <small className="muted">Joining {parsed.name}</small>}
+            {parsed && <small className="muted">{parsed.link ? `Adding this computer to ${parsed.name} as ${parsed.link.personName}` : `Joining ${parsed.name}`}</small>}
           </label>
         )}
-        <label className="field">
+        <label className="field" hidden={linking}>
           <span>Your name</span>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="How your team knows you" maxLength={60} />
         </label>

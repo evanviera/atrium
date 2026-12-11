@@ -21,6 +21,10 @@ export interface Backend {
   /** Everything this device has received for a workspace (relay copies and DMs). */
   readCache(workspace: string): Promise<string>;
   appendCache(workspace: string, lines: string[]): Promise<void>;
+  /** Save a file (an image) in the shared folder, or this device's cache without one. */
+  saveFile(workspace: string, folder: string | null, path: string, bytes: Uint8Array): Promise<void>;
+  /** Read a file from the shared folder (or the cache); null if it isn't here (yet). */
+  loadFile(workspace: string, folder: string | null, path: string): Promise<Uint8Array | null>;
   /** Watch a folder; "folder-changed" fires with changed history paths. */
   watchFolder(folder: string | null): Promise<void>;
   notify(title: string, body: string): Promise<void>;
@@ -48,6 +52,12 @@ async function tauriBackend(): Promise<Backend> {
     readCache: (workspace) => invoke("read_cache", { workspace }),
     appendCache: (workspace, lines) => invoke("append_cache", { workspace, lines }),
     watchFolder: (folder) => invoke("watch_folder", { folder }),
+    saveFile: (workspace, folder, path, bytes) =>
+      invoke("save_file", bytes, { headers: { "x-workspace": encodeURIComponent(workspace), "x-folder": encodeURIComponent(folder ?? ""), "x-path": encodeURIComponent(path) } }),
+    async loadFile(workspace, folder, path) {
+      const buf = await invoke<ArrayBuffer>("load_file", { workspace, folder, path });
+      return buf.byteLength ? new Uint8Array(buf) : null;
+    },
     revealFolder: (folder) => invoke("reveal_folder", { folder }),
     async notify(title, body) {
       const n = await import("@tauri-apps/plugin-notification");

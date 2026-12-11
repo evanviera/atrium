@@ -9,15 +9,17 @@
 - [x] "Now" line per channel, Catch up view, unread dots, quiet notifications
 - [x] Forme themes and Quiet mode
 - [x] Release setup from the app kit
+- [x] Images: paste, drop or +; posted large; saved in the shared folder by hash, preview travels with the message
+- [x] Link a second computer as the same person (one-time link code)
+- [x] Search every channel and your DMs, threads included
 - [ ] Deploy the relay at atrium-relay.forme.md
 - [ ] First release (0.1.0) and forme.md download links
 
 ## Milestone 2: people and pictures
 
 - [ ] Sign-in (account service holds membership and device keys, never content); remove members and rotate the workspace key
-- [ ] More than one device per person
-- [ ] Images: saved in the shared folder, posted large; Snapback-style markup on any image
-- [ ] Search across the folder history
+- [ ] Snapback-style markup on any image
+- [ ] Unlink a computer; recover when every computer is lost
 
 ## Milestone 3: the suite
 

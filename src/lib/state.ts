@@ -1,5 +1,7 @@
 import type { AtriumEvent } from "./events";
 import { isDm, tag, tagsOf, WORKSPACE_ROOM } from "./events.js";
+import type { ImageRef } from "./images";
+import { parseImageTags } from "./images.js";
 
 // Turns the flat list of signed events into what the app shows. Pure, so it
 // runs the same on any copy of the history: rebuild it whenever events arrive.
@@ -38,6 +40,7 @@ export interface Message {
   edited: boolean;
   deleted: boolean;
   mentions: string[];
+  images: ImageRef[];
   reactions: Reaction[];
   /** Replies, oldest first (only on top-level messages). */
   replies: Message[];
@@ -52,6 +55,10 @@ export interface NowLine {
 }
 
 export interface WorkspaceView {
+  /** Device key -> the person it belongs to (their first device's key). */
+  personOf: Map<string, string>;
+  /** Person -> all their devices. */
+  devices: Map<string, string[]>;
   channels: Channel[];
   profiles: Map<string, Profile>;
   /** Top-level messages per room, oldest first. */
@@ -73,8 +80,45 @@ export function slugify(name: string): string {
   );
 }
 
+/** Linked computers. A new computer claims a person (["as", person]); a
+ *  computer already linked to that person confirms it (["add", device]).
+ *  Both halves are needed, so nobody can claim to be someone else. */
+export function resolveLinks(events: AtriumEvent[]): Map<string, string> {
+  const personOf = new Map<string, string>();
+  const claims = new Map<string, string>();
+  const confirms: { by: string; device: string }[] = [];
+  for (const e of events) {
+    if (e.kind !== "link" || e.room !== WORKSPACE_ROOM) continue;
+    const as = tag(e, "as");
+    const add = tag(e, "add");
+    if (as && /^[0-9a-f]{64}$/.test(as) && as !== e.pubkey && !claims.has(e.pubkey)) claims.set(e.pubkey, as);
+    if (add && /^[0-9a-f]{64}$/.test(add)) confirms.push({ by: e.pubkey, device: add });
+  }
+  const who = (d: string) => personOf.get(d) ?? d;
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const c of confirms) {
+      const claimed = claims.get(c.device);
+      if (claimed && !personOf.has(c.device) && who(c.by) === claimed && who(claimed) === claimed && c.device !== claimed) {
+        personOf.set(c.device, claimed);
+        changed = true;
+      }
+    }
+  }
+  return personOf;
+}
+
 export function buildView(events: Iterable<AtriumEvent>): WorkspaceView {
   const sorted = [...events].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+  const personOf = resolveLinks(sorted);
+  const who = (e: AtriumEvent) => personOf.get(e.pubkey) ?? e.pubkey;
+  const devices = new Map<string, string[]>();
+  for (const e of sorted) {
+    const p = who(e);
+    const list = devices.get(p) ?? [];
+    if (!list.includes(e.pubkey)) list.push(e.pubkey);
+    devices.set(p, list);
+  }
   const channels = new Map<string, Channel>();
   const profiles = new Map<string, Profile>();
   const messages = new Map<string, Message>();
@@ -96,7 +140,7 @@ export function buildView(events: Iterable<AtriumEvent>): WorkspaceView {
         if (!prev) {
           // New channels past the cap are ignored on every copy alike.
           if ([...channels.values()].filter((c) => !c.archived).length >= MAX_CHANNELS) break;
-          channels.set(id, { id, name, purpose: e.content.slice(0, 200), createdAt: e.at, createdBy: e.pubkey, archived: tag(e, "archived") === "1" });
+          channels.set(id, { id, name, purpose: e.content.slice(0, 200), createdAt: e.at, createdBy: who(e), archived: tag(e, "archived") === "1" });
         } else {
           prev.name = name;
           prev.purpose = e.content.slice(0, 200);
@@ -105,15 +149,17 @@ export function buildView(events: Iterable<AtriumEvent>): WorkspaceView {
         break;
       }
       case "profile":
-        if (e.room === WORKSPACE_ROOM) profiles.set(e.pubkey, { pubkey: e.pubkey, name: e.content.trim().slice(0, 60) || "Someone" });
+        if (e.room === WORKSPACE_ROOM) profiles.set(who(e), { pubkey: who(e), name: e.content.trim().slice(0, 60) || "Someone" });
         break;
       case "now":
-        now.set(e.room, { text: e.content.slice(0, 140), by: e.pubkey, at: e.at });
+        now.set(e.room, { text: e.content.slice(0, 140), by: who(e), at: e.at });
         break;
       case "message": {
         if (e.room === WORKSPACE_ROOM) break;
+        // A DM only counts if its author is one of the room's two people.
+        if (isDm(e.room) && !e.room.split(":").slice(1).includes(who(e))) break;
         const replyTo = tag(e, "reply");
-        const m: Message = { id: e.id, room: e.room, author: e.pubkey, at: e.at, text: e.content, edited: false, deleted: false, mentions: tagsOf(e, "p"), reactions: [], replies: [], replyTo };
+        const m: Message = { id: e.id, room: e.room, author: who(e), at: e.at, text: e.content, edited: false, deleted: false, mentions: tagsOf(e, "p"), images: parseImageTags(e.tags), reactions: [], replies: [], replyTo };
         messages.set(e.id, m);
         order.push(m);
         break;
@@ -127,7 +173,7 @@ export function buildView(events: Iterable<AtriumEvent>): WorkspaceView {
       case "react": {
         const target = tag(e, "e");
         if (!target) break;
-        reacts.set(`${target}|${e.pubkey}|${e.content}`, { target, author: e.pubkey, emoji: e.content, on: tag(e, "off") !== "1" });
+        reacts.set(`${target}|${who(e)}|${e.content}`, { target, author: who(e), emoji: e.content, on: tag(e, "off") !== "1" });
         break;
       }
     }
@@ -136,7 +182,7 @@ export function buildView(events: Iterable<AtriumEvent>): WorkspaceView {
   // Only the author may edit or delete, and only in the same room.
   for (const e of edits) {
     const m = messages.get(tag(e, "e") ?? "");
-    if (m && m.author === e.pubkey && m.room === e.room && !m.deleted) {
+    if (m && m.author === who(e) && m.room === e.room && !m.deleted) {
       m.text = e.content;
       m.mentions = tagsOf(e, "p");
       m.edited = true;
@@ -144,9 +190,10 @@ export function buildView(events: Iterable<AtriumEvent>): WorkspaceView {
   }
   for (const e of deletes) {
     const m = messages.get(tag(e, "e") ?? "");
-    if (m && m.author === e.pubkey && m.room === e.room) {
+    if (m && m.author === who(e) && m.room === e.room) {
       m.deleted = true;
       m.text = "";
+      m.images = [];
       m.reactions = [];
     }
   }
@@ -175,7 +222,12 @@ export function buildView(events: Iterable<AtriumEvent>): WorkspaceView {
   for (const [room, list] of rooms) rooms.set(room, list.filter((m) => !m.deleted || m.replies.some((r) => !r.deleted)));
 
   const channelList = [...channels.values()].sort((a, b) => a.createdAt - b.createdAt);
-  return { channels: channelList, profiles, rooms, now, latest };
+  return { personOf, devices, channels: channelList, profiles, rooms, now, latest };
+}
+
+/** The person a device belongs to. */
+export function personOf(view: WorkspaceView, device: string): string {
+  return view.personOf.get(device) ?? device;
 }
 
 export function displayName(view: WorkspaceView, pubkey: string): string {

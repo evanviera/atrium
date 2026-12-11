@@ -65,3 +65,25 @@ fn cache_ids_are_checked() {
     append_cache(dir.path(), "abc123", &["{}".into()]).unwrap();
     assert!(append_cache(dir.path(), "../x", &["{}".into()]).is_err());
 }
+
+#[test]
+fn images_are_named_by_hash_and_never_overwritten() {
+    let dir = tempfile::tempdir().unwrap();
+    let rel = format!("files/{}.png", "a".repeat(64));
+    assert!(is_image_path(&rel));
+    assert!(!is_image_path("files/../x.png"));
+    assert!(!is_image_path(&format!("files/{}.exe", "a".repeat(64))));
+    let in_folder = image_file(dir.path(), "ws1", Some(dir.path()), &rel).unwrap();
+    save_image(&in_folder, b"one").unwrap();
+    save_image(&in_folder, b"two").unwrap();
+    assert_eq!(fs::read(&in_folder).unwrap(), b"one");
+    let cached = image_file(dir.path(), "ws1", None, &rel).unwrap();
+    assert!(cached.starts_with(dir.path().join("workspaces/ws1")));
+    assert!(image_file(dir.path(), "ws1", None, "atrium.json").is_err());
+}
+
+#[test]
+fn percent_decoding() {
+    assert_eq!(crate::percent_decode("%2FUsers%2Fme%2FTeam%20chat"), "/Users/me/Team chat");
+    assert_eq!(crate::percent_decode("100%"), "100%");
+}

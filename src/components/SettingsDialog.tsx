@@ -41,6 +41,18 @@ export function SettingsDialog({ backend, ws, config, prefs, setPrefs, onUpdate,
   const [copied, setCopied] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [linkCode, setLinkCode] = useState<string | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const myDevices = ws.view.devices.get(ws.me)?.length ?? 1;
+
+  const makeLinkCode = async () => {
+    if (!ws.session) return;
+    const code = makeInvite({ id: config.id, name: config.name, key: config.key, relay: config.relay, link: { person: ws.me, personName: myName || "You", token: ws.session.newLinkToken() } });
+    setLinkCode(code);
+    await navigator.clipboard.writeText(code);
+    setLinkCopied(true);
+    setTimeout(() => setLinkCopied(false), 2000);
+  };
   const invite = makeInvite({ id: config.id, name: config.name, key: config.key, relay: config.relay });
 
   const saveName = () => {
@@ -77,6 +89,16 @@ export function SettingsDialog({ backend, ws, config, prefs, setPrefs, onUpdate,
             <span>Your name</span>
             <input value={name} onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => e.key === "Enter" && saveName()} maxLength={60} />
           </label>
+          <div className="field">
+            <span>Your computers</span>
+            <div className="folder-row">
+              <span className="muted">{myDevices === 1 ? "This computer" : `This computer and ${myDevices - 1} more`}</span>
+              <button className="btn" onClick={() => void makeLinkCode()}>
+                {linkCopied ? "Copied" : "Add another computer"}
+              </button>
+            </div>
+            {linkCode && <small className="muted">Link code copied. On your other computer, open Atrium, choose Join with an invite and paste it. It works once, and only while this computer is online or next opens Atrium.</small>}
+          </div>
         </section>
 
         <section>

@@ -9,6 +9,7 @@ import { deviceId, isDm, WORKSPACE_ROOM } from "./events.js";
 //   AGENTS.md                                    the format, for AI agents
 //   workspace/<device>.jsonl                     channels and names
 //   channels/<channel>/<YYYY-MM-DD>.<device>.jsonl  one line per event
+//   files/<sha256>.<ext>                         images, named by content
 //
 // DMs never go in the shared folder: they stay on the two people's devices.
 
@@ -72,6 +73,8 @@ line is signed, so an edited line is ignored by Atrium and breaks the record.
 - \`workspace/<device>.jsonl\`: channel and profile events.
 - \`channels/<channel-id>/<YYYY-MM-DD>.<device>.jsonl\`: everything said in a
   channel on that day (UTC), one file per device that wrote that day.
+- \`files/<sha256>.<ext>\`: images posted in channels, named by the sha256 of
+  their bytes.
 
 To read a channel, read every \`channels/<id>/*.jsonl\` file, put the lines
 together and sort them by \`at\`. Direct messages are not stored here.
@@ -95,14 +98,21 @@ Kinds:
 
 | kind | meaning | tags |
 | --- | --- | --- |
-| \`message\` | a message; \`content\` is the text | \`["reply", id]\` if it answers a message (a thread), \`["p", pubkey]\` per @mention |
+| \`message\` | a message; \`content\` is the text (may be empty when it posts images) | \`["reply", id]\` if it answers a message (a thread), \`["p", person]\` per @mention, \`["img", sha256, ext, width, height, preview data URL]\` per image (the file is \`files/<sha256>.<ext>\`) |
 | \`edit\` | new text for a message by the same author | \`["e", id]\` |
 | \`delete\` | the same author removed a message; treat it as gone | \`["e", id]\` |
 | \`react\` | \`content\` is one emoji | \`["e", id]\`, \`["off","1"]\` when taken back |
 | \`now\` | the channel's "now" line: what the team is working on | |
 | \`channel\` | created or changed a channel (room \`workspace\`); \`content\` is its purpose | \`["c", id]\`, \`["name", name]\`, \`["archived","1"]\` |
 | \`profile\` | a person's display name (room \`workspace\`) | |
+| \`link\` | links another computer to a person (room \`workspace\`) | \`["as", person]\` from the new computer, \`["add", device]\` from one already linked |
 
-Names: map \`pubkey\` to a name with the latest \`profile\` event from that key.
+People and computers: each computer has its own key. A person is the key of
+their first computer. Another computer counts as that person only when it
+sent \`link\` with \`["as", person]\` and a computer of that person sent
+\`link\` with \`["add", <its key>]\`. Use the person (not the raw key) for
+authors, names, mentions and permissions.
+
+Names: the latest \`profile\` event from any of a person's computers.
 The latest \`edit\` wins; a \`delete\` hides the message and its edits.
 `;

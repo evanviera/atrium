@@ -53,6 +53,13 @@ export function Sidebar({ ws, config, workspaces, room, onRoom, onNewChannel, on
         {anyUnread && <span className="unread-dot" aria-label="New messages" />}
       </button>
 
+      <button className={`nav-item${room === "search" ? " active" : ""}`} onClick={() => onRoom("search")} title="Search (⌘F)">
+        <span className="nav-glyph" aria-hidden>
+          ⌕
+        </span>
+        <span className="nav-label">Search</span>
+      </button>
+
       <div className="nav-section">
         <span className="nav-heading">Channels</span>
         {channels.length < MAX_CHANNELS && (
