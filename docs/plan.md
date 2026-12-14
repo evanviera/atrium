@@ -29,7 +29,7 @@ device A ──sealed, signed──▶ relay (Cloudflare DO per room) ──▶ 
 
 | # | Question | 0.1 answer | Later |
 | --- | --- | --- | --- |
-| 1 | Relay host | Cloudflare Workers + Durable Objects (hibernating WebSockets) | |
+| 1 | Relay host | Cloudflare Workers + Durable Objects (SQLite-backed, hibernating WebSockets). Starts on the free Workers plan | Workers Paid ($5/month) if daily free limits are reached |
 | 2 | Accounts / sign-in | None yet: device keys plus an invite link that carries the workspace key | Milestone 2: sign-in (Supabase or similar) that maps people to device keys |
 | 3 | Key backup / new device | Each computer has its own key; a one-time link code makes another computer the same person (it claims, a computer of that person confirms) | Sign-in, unlinking, recovery when all computers are lost |
 | 4 | Group encryption | One workspace key, shared by invite | Rotate on member removal; MLS-style later |

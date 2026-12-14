@@ -12,7 +12,15 @@ The protocol and rules are in `core.ts`, shared with the local dev server
 
 ## Deploy
 
-Needs a Cloudflare account on the Workers Paid plan (Durable Objects, about $5/month).
+The free Workers plan is enough to start. Its Durable Objects must use SQLite
+storage, which this relay already does (`new_sqlite_classes` in
+`wrangler.toml`), and it uses hibernating WebSockets, so an idle room costs
+nothing. The free plan has daily limits (requests, Durable Object time,
+storage writes) that a small team's chat stays well under. If a day's limit is
+ever hit, the relay refuses connections until the next day; the app shows
+"Offline", queues messages and still saves channel history to the shared
+folder. Move to Workers Paid ($5/month for the whole account) only if that
+starts happening; no code change is needed.
 
 ```sh
 cd relay
