@@ -6,6 +6,7 @@ compatibility_date = "2026-12-01"
 routes = [{ pattern = "atrium-relay.forme.md", custom_domain = true }]
 # Also serve <name>.workers.dev, as a fallback address.
 workers_dev = true
+preview_urls = false
 
 [[durable_objects.bindings]]
 name = "ROOMS"
