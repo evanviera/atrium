@@ -28,10 +28,12 @@ npx wrangler login
 npx wrangler deploy
 ```
 
-Then give it a hostname: in `wrangler.toml`, uncomment `routes` with
-`atrium-relay.forme.md` (forme.md's DNS is on Cloudflare) and deploy again.
-The app's default relay is `wss://atrium-relay.forme.md`
-(`src/lib/relayUrl.ts`).
+`wrangler.toml` gives it the custom domain `atrium-relay.forme.md` (forme.md's
+DNS is on Cloudflare) and keeps the workers.dev address as a fallback. The
+app's default relay is `wss://atrium-relay.forme.md` (`src/lib/relayUrl.ts`).
+
+Live since Dec 14, 2026 on the free Workers plan (Evan's account), deployed
+from the Mac Studio.
 
 ## Protocol
 

@@ -12,7 +12,7 @@
 - [x] Images: paste, drop or +; posted large; saved in the shared folder by hash, preview travels with the message
 - [x] Link a second computer as the same person (one-time link code)
 - [x] Search every channel and your DMs, threads included
-- [ ] Deploy the relay at atrium-relay.forme.md
+- [x] Deploy the relay at atrium-relay.forme.md
 - [ ] First release (0.1.0) and forme.md download links
 
 ## Milestone 2: people and pictures

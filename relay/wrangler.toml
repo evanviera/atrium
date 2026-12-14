@@ -2,8 +2,10 @@ name = "atrium-relay"
 main = "worker.ts"
 compatibility_date = "2026-12-01"
 
-# Point a hostname at it once it's deployed, e.g.:
-# routes = [{ pattern = "relay.atrium.forme.md", custom_domain = true }]
+# The app's default relay. Keep it here so every deploy keeps the domain.
+routes = [{ pattern = "atrium-relay.forme.md", custom_domain = true }]
+# Also serve <name>.workers.dev, as a fallback address.
+workers_dev = true
 
 [[durable_objects.bindings]]
 name = "ROOMS"
