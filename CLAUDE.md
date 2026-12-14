@@ -1,0 +1,33 @@
+# Atrium — notes for AI agents
+
+Calm team chat: channels, threads, DMs, nothing else. Tauri 2 (Rust) + React/TypeScript, part of the Forme suite. Design and decisions: `docs/plan.md`. What to build next, in order: `docs/roadmap.md` (tick its checklist as items land).
+
+## Where code lives
+
+- `src/lib/` — `events.ts` (signed event format), `envelope.ts` (sealing for the relay, DM keys, hellos), `state.ts` (events → channels, messages, threads, reactions; pure), `folder.ts` (shared-folder layout, AGENTS.md text), `session.ts` (one open workspace: relay connection, folder, cache), `invite.ts`, `backfill.ts`, `prefs.ts` (personal settings, read marks), `richText.tsx`, `mockBackend.ts` (browser build).
+- `src/components/` — React, prop-driven. `useWorkspace.ts` wraps a Session for React.
+- `src/styles.css` — `@import` barrel; real CSS in `src/styles/*.css`.
+- `src-tauri/src/` — `lib.rs` (commands), `store.rs` (key, config, cache, folder files), `watch.rs`, `menu.rs`, `tests.rs`.
+- `relay/` — `core.ts` (protocol, shared), `worker.ts` (Cloudflare), `dev-server.ts` (local).
+
+## Rules
+
+- The relay must never see message text or which workspace a room is. Keep sealing in `envelope.ts`; the relay only gets `verifyEnvelope`/`verifyHello`.
+- Every event is signed. Never trust an event whose signature fails; never let anyone but the author edit or delete a message (`state.ts`).
+- Each device writes only its own files in the shared folder (`<device>.jsonl`), appends only, and DMs never go there. Rust enforces this in `store::append_lines`.
+- When the event format changes, update `AGENTS_MD` in `src/lib/folder.ts` and bump `FORMAT_VERSION`.
+- Calm by design: no red badges or counts, notifications off except DMs and @mentions, fixed reactions (`REACTIONS`), at most `MAX_CHANNELS` channels. Don't add features that aren't about talking (see docs/plan.md "Not now").
+- Personal state (theme, Quiet mode, read marks, notification level) stays on the device.
+- Keep files under ~600 lines. Relative value imports use a `.js` extension; type-only imports omit it.
+
+## Branding
+
+Follow **[evanviera/forme-brand](https://github.com/evanviera/forme-brand)**. `src/styles/tokens.css` is a copy of its `tokens/ui.css`; change forme-brand first. Blue only for the next action, selection, focus and unread dots. Never name the studio behind the apps. Before finishing visual work: `node scripts/check.mjs ../atrium` from a forme-brand checkout.
+
+## Verify after changes
+
+```sh
+npm run build:web && npm run test:unit && npm run check:relay
+(cd src-tauri && cargo test)
+npx playwright test     # in the cloud: PW_CHROMIUM=/opt/pw-browsers/chromium
+```

@@ -1,0 +1,185 @@
+import { useState } from "react";
+import type { Backend } from "../ipc";
+import type { NotifyLevel, Theme, WorkspaceConfig } from "../types";
+import type { Prefs } from "../lib/prefs";
+import type { WorkspaceState } from "./useWorkspace";
+import { WORKSPACE_ROOM } from "../lib/events.js";
+import { AGENTS_MD, manifestText, parseManifest } from "../lib/folder.js";
+import { makeInvite } from "../lib/invite.js";
+import { backfillFolder } from "../lib/backfill.js";
+import { Dialog } from "./Dialog.js";
+
+interface Props {
+  backend: Backend;
+  ws: WorkspaceState;
+  config: WorkspaceConfig;
+  prefs: Prefs;
+  setPrefs(p: Prefs): void;
+  onUpdate(patch: Partial<WorkspaceConfig>): void;
+  onLeave(): void;
+  onClose(): void;
+}
+
+const THEMES: [Theme, string][] = [
+  ["dark", "Dark"],
+  ["graphite", "Graphite"],
+  ["storm", "Storm"],
+  ["ash", "Ash"],
+  ["fog", "Fog"],
+  ["light", "Light"]
+];
+
+const NOTIFY: [NotifyLevel, string][] = [
+  ["mentions", "Direct messages and @mentions"],
+  ["all", "Every message"],
+  ["none", "Nothing"]
+];
+
+export function SettingsDialog({ backend, ws, config, prefs, setPrefs, onUpdate, onLeave, onClose }: Props) {
+  const myName = ws.view.profiles.get(ws.me)?.name ?? "";
+  const [name, setName] = useState(myName);
+  const [copied, setCopied] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const [linkCode, setLinkCode] = useState<string | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const myDevices = ws.view.devices.get(ws.me)?.length ?? 1;
+
+  const makeLinkCode = async () => {
+    if (!ws.session) return;
+    const code = makeInvite({ id: config.id, name: config.name, key: config.key, relay: config.relay, link: { person: ws.me, personName: myName || "You", token: ws.session.newLinkToken() } });
+    setLinkCode(code);
+    await navigator.clipboard.writeText(code);
+    setLinkCopied(true);
+    setTimeout(() => setLinkCopied(false), 2000);
+  };
+  const invite = makeInvite({ id: config.id, name: config.name, key: config.key, relay: config.relay });
+
+  const saveName = () => {
+    if (name.trim() && name.trim() !== myName) void ws.publish({ kind: "profile", room: WORKSPACE_ROOM, content: name.trim() });
+  };
+
+  const copy = async () => {
+    await navigator.clipboard.writeText(invite);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const chooseFolder = async () => {
+    const folder = await backend.pickFolder();
+    if (!folder) return;
+    const existing = parseManifest(await backend.readText(folder, "atrium.json"));
+    if (existing && existing.id !== config.id) {
+      setNote(`That folder holds a different workspace ("${existing.name}").`);
+      return;
+    }
+    if (!existing) await backend.writeText(folder, "atrium.json", manifestText({ id: config.id, name: config.name, relay: config.relay }));
+    await backend.writeText(folder, "AGENTS.md", AGENTS_MD);
+    const n = ws.session ? await backfillFolder(backend, folder, ws.session.events.values(), ws.me) : 0;
+    setNote(n ? `Saved ${n} of your messages to the folder.` : "Folder connected.");
+    onUpdate({ folder });
+  };
+
+  return (
+    <Dialog title="Settings" onClose={onClose} wide>
+      <div className="dialog-body settings">
+        <section>
+          <h3>You</h3>
+          <label className="field">
+            <span>Your name</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => e.key === "Enter" && saveName()} maxLength={60} />
+          </label>
+          <div className="field">
+            <span>Your computers</span>
+            <div className="folder-row">
+              <span className="muted">{myDevices === 1 ? "This computer" : `This computer and ${myDevices - 1} more`}</span>
+              <button className="btn" onClick={() => void makeLinkCode()}>
+                {linkCopied ? "Copied" : "Add another computer"}
+              </button>
+            </div>
+            {linkCode && <small className="muted">Link code copied. On your other computer, open Atrium, choose Join with an invite and paste it. It works once, and only while this computer is online or next opens Atrium.</small>}
+          </div>
+        </section>
+
+        <section>
+          <h3>Appearance</h3>
+          <div className="theme-grid" role="radiogroup" aria-label="Theme">
+            {THEMES.map(([id, label]) => (
+              <button key={id} role="radio" aria-checked={prefs.theme === id} className={`theme-swatch t-${id}${prefs.theme === id ? " active" : ""}`} onClick={() => setPrefs({ ...prefs, theme: id })}>
+                <span className="swatch" aria-hidden />
+                {label}
+              </button>
+            ))}
+          </div>
+          <label className="check">
+            <input type="checkbox" checked={prefs.quiet} onChange={(e) => setPrefs({ ...prefs, quiet: e.target.checked })} />
+            <span>
+              Quiet mode <small className="muted">Neutral avatars and no color beyond the blue dots.</small>
+            </span>
+          </label>
+        </section>
+
+        <section>
+          <h3>Notify me about</h3>
+          {NOTIFY.map(([id, label]) => (
+            <label key={id} className="check">
+              <input type="radio" name="notify" checked={prefs.notify === id} onChange={() => setPrefs({ ...prefs, notify: id })} />
+              <span>{label}</span>
+            </label>
+          ))}
+        </section>
+
+        <section>
+          <h3>{config.name}</h3>
+          <div className="field">
+            <span>Invite link</span>
+            <div className="folder-row">
+              <code className="invite">{invite.slice(0, 48)}…</code>
+              <button className="btn" onClick={() => void copy()}>
+                {copied ? "Copied" : "Copy link"}
+              </button>
+            </div>
+            <small className="muted">Anyone with this link can join and read this workspace. Share it only with your team, privately.</small>
+          </div>
+          <div className="field">
+            <span>Shared folder</span>
+            <div className="folder-row">
+              <span className={config.folder ? "folder-path" : "muted"}>{config.folder ?? "None. History is only on this computer."}</span>
+              {config.folder && backend.native && (
+                <button className="btn ghost" onClick={() => void backend.revealFolder(config.folder!)}>
+                  Show
+                </button>
+              )}
+              <button className="btn" onClick={() => void chooseFolder()}>
+                {config.folder ? "Change…" : "Choose…"}
+              </button>
+            </div>
+            {note && <small className="muted">{note}</small>}
+          </div>
+          <div className="field">
+            <span>Relay</span>
+            <span className="muted small">
+              {config.relay} · {ws.status === "live" ? "connected" : ws.status}
+            </span>
+          </div>
+          {leaving ? (
+            <div className="inline-confirm">
+              <span>Leave {config.name} on this computer? The shared folder isn't touched; you can rejoin with an invite link.</span>
+              <button className="btn danger small" onClick={onLeave}>
+                Leave
+              </button>
+              <button className="btn ghost small" onClick={() => setLeaving(false)}>
+                Cancel
+              </button>
+            </div>
+          ) : (
+            <button className="btn ghost" onClick={() => setLeaving(true)}>
+              Leave workspace…
+            </button>
+          )}
+        </section>
+        <p className="muted small version">Atrium {__APP_VERSION__}</p>
+      </div>
+    </Dialog>
+  );
+}

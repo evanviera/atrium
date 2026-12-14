@@ -1,0 +1,17 @@
+name = "atrium-relay"
+main = "worker.ts"
+compatibility_date = "2026-12-01"
+
+# The app's default relay. Keep it here so every deploy keeps the domain.
+routes = [{ pattern = "atrium-relay.forme.md", custom_domain = true }]
+# Also serve <name>.workers.dev, as a fallback address.
+workers_dev = true
+preview_urls = false
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

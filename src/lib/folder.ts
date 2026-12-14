@@ -1,0 +1,118 @@
+import type { AtriumEvent } from "./events";
+import { deviceId, isDm, WORKSPACE_ROOM } from "./events.js";
+
+// The shared Drive or Dropbox folder is the team's long-term record. Each
+// device writes only its own files, so two people writing at once never touch
+// the same file and the sync app never makes a conflicted copy:
+//
+//   atrium.json                                  workspace id, name, relay
+//   AGENTS.md                                    the format, for AI agents
+//   workspace/<device>.jsonl                     channels and names
+//   channels/<channel>/<YYYY-MM-DD>.<device>.jsonl  one line per event
+//   files/<sha256>.<ext>                         images, named by content
+//
+// DMs never go in the shared folder: they stay on the two people's devices.
+
+export const FORMAT_VERSION = 1;
+
+export interface FolderManifest {
+  format: number;
+  app: "atrium";
+  id: string;
+  name: string;
+  relay: string;
+}
+
+export function day(at: number): string {
+  const d = new Date(at);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
+}
+
+/** Where an event goes in the shared folder, or null if it stays on the device. */
+export function folderPath(e: AtriumEvent): string | null {
+  if (isDm(e.room)) return null;
+  const dev = deviceId(e.pubkey);
+  if (e.room === WORKSPACE_ROOM) return `workspace/${dev}.jsonl`;
+  if (!/^[a-z0-9-]{1,40}$/.test(e.room)) return null;
+  return `channels/${e.room}/${day(e.at)}.${dev}.jsonl`;
+}
+
+/** True for files Atrium reads history from. */
+export function isHistoryFile(path: string): boolean {
+  return /^(workspace\/[0-9a-f]{12}\.jsonl|channels\/[a-z0-9-]{1,40}\/\d{4}-\d{2}-\d{2}\.[0-9a-f]{12}\.jsonl)$/.test(path);
+}
+
+export function manifestText(m: Omit<FolderManifest, "format" | "app">): string {
+  const full: FolderManifest = { format: FORMAT_VERSION, app: "atrium", ...m };
+  return `${JSON.stringify(full, null, 2)}\n`;
+}
+
+export function parseManifest(text: string | null): FolderManifest | null {
+  if (!text) return null;
+  try {
+    const v = JSON.parse(text);
+    if (v && v.app === "atrium" && typeof v.id === "string" && typeof v.name === "string") return v as FolderManifest;
+  } catch {
+    // not ours
+  }
+  return null;
+}
+
+export const AGENTS_MD = `# Atrium workspace
+
+<!-- Written by Atrium. Atrium rewrites this file when the format changes. -->
+
+This folder holds the history of an Atrium team chat workspace as plain JSON
+Lines. You may read everything here. Do not edit or delete these files: every
+line is signed, so an edited line is ignored by Atrium and breaks the record.
+
+## Layout
+
+- \`atrium.json\`: workspace id, name and relay address.
+- \`workspace/<device>.jsonl\`: channel and profile events.
+- \`channels/<channel-id>/<YYYY-MM-DD>.<device>.jsonl\`: everything said in a
+  channel on that day (UTC), one file per device that wrote that day.
+- \`files/<sha256>.<ext>\`: images posted in channels, named by the sha256 of
+  their bytes.
+
+To read a channel, read every \`channels/<id>/*.jsonl\` file, put the lines
+together and sort them by \`at\`. Direct messages are not stored here.
+
+## Event format
+
+One JSON object per line:
+
+\`\`\`json
+{"id":"<sha256 hex>","pubkey":"<ed25519 public key hex>","at":1765458000000,
+ "kind":"message","room":"general","tags":[["p","<pubkey>"]],"content":"Hi @Ann","sig":"<hex>"}
+\`\`\`
+
+- \`at\`: milliseconds since 1970 (UTC), from the author's clock.
+- \`room\`: the channel id, or \`workspace\`.
+- \`id\`: sha256 of the UTF-8 JSON array
+  \`[0, pubkey, at, kind, room, tags, content]\`, hex.
+- \`sig\`: Ed25519 signature of the id bytes by \`pubkey\`.
+
+Kinds:
+
+| kind | meaning | tags |
+| --- | --- | --- |
+| \`message\` | a message; \`content\` is the text (may be empty when it posts images) | \`["reply", id]\` if it answers a message (a thread), \`["p", person]\` per @mention, \`["img", sha256, ext, width, height, preview data URL]\` per image (the file is \`files/<sha256>.<ext>\`) |
+| \`edit\` | new text for a message by the same author | \`["e", id]\` |
+| \`delete\` | the same author removed a message; treat it as gone | \`["e", id]\` |
+| \`react\` | \`content\` is one emoji | \`["e", id]\`, \`["off","1"]\` when taken back |
+| \`now\` | the channel's "now" line: what the team is working on | |
+| \`channel\` | created or changed a channel (room \`workspace\`); \`content\` is its purpose | \`["c", id]\`, \`["name", name]\`, \`["archived","1"]\` |
+| \`profile\` | a person's display name (room \`workspace\`) | |
+| \`link\` | links another computer to a person (room \`workspace\`) | \`["as", person]\` from the new computer, \`["add", device]\` from one already linked |
+
+People and computers: each computer has its own key. A person is the key of
+their first computer. Another computer counts as that person only when it
+sent \`link\` with \`["as", person]\` and a computer of that person sent
+\`link\` with \`["add", <its key>]\`. Use the person (not the raw key) for
+authors, names, mentions and permissions.
+
+Names: the latest \`profile\` event from any of a person's computers.
+The latest \`edit\` wins; a \`delete\` hides the message and its edits.
+`;
