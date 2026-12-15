@@ -7,7 +7,7 @@ import type { Envelope } from "./envelope";
 import { dmKey, newWorkspaceKey, open, relayRoom, seal, signHello } from "./envelope.js";
 import type { KeyGrant } from "./keys";
 import { keyDraft, latestKeyEvent, openGrant } from "./keys.js";
-import { folderPath, isHistoryFile } from "./folder.js";
+import { AGENTS_MD, folderPath, FORMAT_VERSION, isHistoryFile, manifestText, parseManifest } from "./folder.js";
 import type { WorkspaceView } from "./state";
 import { buildView, personOf } from "./state.js";
 
@@ -119,6 +119,7 @@ export class Session {
     const { backend, config } = this;
     const loaded: AtriumEvent[] = parseLines(await backend.readCache(config.id));
     if (config.folder) {
+      void this.updateFolderFormat(config.folder);
       for (const f of await backend.readHistory(config.folder)) loaded.push(...parseLines(f.text));
       this.stopWatch = backend.on("folder-changed", (payload) => void this.onFolderChanged(payload));
       await backend.watchFolder(config.folder);
@@ -127,6 +128,18 @@ export class Session {
     this.emit(null);
     this.checkKey();
     this.connect();
+  }
+
+  /** A folder written by an older Atrium gets the current AGENTS.md. */
+  private async updateFolderFormat(folder: string) {
+    try {
+      const m = parseManifest(await this.backend.readText(folder, "atrium.json"));
+      if (!m || m.id !== this.config.id || (m.format ?? 0) >= FORMAT_VERSION) return;
+      await this.backend.writeText(folder, "AGENTS.md", AGENTS_MD);
+      await this.backend.writeText(folder, "atrium.json", manifestText({ id: m.id, name: m.name, relay: m.relay }));
+    } catch (e) {
+      console.warn("Couldn't update the folder's AGENTS.md", e);
+    }
   }
 
   private async onFolderChanged(payload: string) {

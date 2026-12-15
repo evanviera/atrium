@@ -13,7 +13,7 @@ import { deviceId, isDm, WORKSPACE_ROOM } from "./events.js";
 //
 // DMs never go in the shared folder: they stay on the two people's devices.
 
-export const FORMAT_VERSION = 1;
+export const FORMAT_VERSION = 2;
 
 export interface FolderManifest {
   format: number;
@@ -98,7 +98,7 @@ Kinds:
 
 | kind | meaning | tags |
 | --- | --- | --- |
-| \`message\` | a message; \`content\` is the text (may be empty when it posts images) | \`["reply", id]\` if it answers a message (a thread), \`["p", person]\` per @mention, \`["img", sha256, ext, width, height, preview data URL]\` per image (the file is \`files/<sha256>.<ext>\`) |
+| \`message\` | a message; \`content\` is the text (may be empty when it posts images) | \`["reply", id]\` if it answers a message (a thread), \`["p", person]\` per @mention, \`["img", sha256, ext, width, height, preview data URL]\` per image (the file is \`files/<sha256>.<ext>\`), \`["markup", sha256, JSON]\` for a drawing over that image (see Markup) |
 | \`edit\` | new text for a message by the same author | \`["e", id]\` |
 | \`delete\` | the same author removed a message; treat it as gone | \`["e", id]\` |
 | \`react\` | \`content\` is one emoji | \`["e", id]\`, \`["off","1"]\` when taken back |
@@ -106,12 +106,28 @@ Kinds:
 | \`channel\` | created or changed a channel (room \`workspace\`); \`content\` is its purpose | \`["c", id]\`, \`["name", name]\`, \`["archived","1"]\` |
 | \`profile\` | a person's display name (room \`workspace\`) | |
 | \`link\` | links another computer to a person (room \`workspace\`) | \`["as", person]\` from the new computer, \`["add", device]\` from one already linked |
+| \`member\` | who runs the workspace and who has left it (room \`workspace\`) | \`["admin", person, "1"/"0"]\` (owner only), \`["remove", person]\`, \`["restore", person]\` (admins), \`["unlink", device]\` |
+| \`key\` | a new workspace key, sealed separately for each computer (room \`workspace\`). Not readable here; ignore it | \`["epoch", n]\` |
 
 People and computers: each computer has its own key. A person is the key of
 their first computer. Another computer counts as that person only when it
 sent \`link\` with \`["as", person]\` and a computer of that person sent
 \`link\` with \`["add", <its key>]\`. Use the person (not the raw key) for
 authors, names, mentions and permissions.
+
+Admins: the owner (who made the workspace) and anyone the owner made admin.
+A \`member\` event counts only if its author had the right at that moment.
+Ignore events a removed person wrote after their \`remove\` (unless an admin
+sent \`restore\` later), and events from an unlinked computer after its
+\`unlink\`.
+
+Markup: \`["markup", sha256, JSON]\` is a drawing over the image with that
+hash, in the image's pixel coordinates. JSON is an array of marks
+\`{"t": tool, "c": color, "s": stroke width, "p": [x0, y0, x1, y1, ...]}\`;
+tools are \`pen\`, \`highlight\` (a wide see-through pen), \`arrow\` and \`box\`
+(start and end point), \`text\` (\`text\` at one point, \`s\` is its size) and
+\`pin\` (a numbered square, \`n\`, with a note in \`text\`). The message text
+lists the pin notes.
 
 Names: the latest \`profile\` event from any of a person's computers.
 The latest \`edit\` wins; a \`delete\` hides the message and its edits.
