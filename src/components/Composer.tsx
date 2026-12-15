@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Profile } from "../lib/state";
 import { extOf, MAX_IMAGES } from "../lib/images.js";
+import { MarkupEditor } from "./MarkupEditor.js";
 
 interface Props {
   people: Profile[];
@@ -15,15 +16,19 @@ interface Props {
   autoFocus?: boolean;
   compact?: boolean;
   saveLabel?: string;
+  /** Images handed in from outside (a markup of a posted image); `n` changes each time. */
+  incoming?: { files: File[]; n: number } | null;
+  onIncomingTaken?: () => void;
 }
 
 /** Enter sends, Shift+Enter adds a line, @ suggests people, Esc cancels an edit. */
-export function Composer({ people, placeholder, onSend, onCancel, onEditLast, initial = "", autoFocus, compact, saveLabel, images: allowImages }: Props) {
+export function Composer({ people, placeholder, onSend, onCancel, onEditLast, initial = "", autoFocus, compact, saveLabel, images: allowImages, incoming, onIncomingTaken }: Props) {
   const [text, setText] = useState(initial);
   const [files, setFiles] = useState<{ file: File; url: string }[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const pickRef = useRef<HTMLInputElement>(null);
+  const [marking, setMarking] = useState<number | null>(null);
 
   const addFiles = (list: Iterable<File>) => {
     if (!allowImages) return;
@@ -36,6 +41,23 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
     setFiles((cur) => [...cur, ...ok.map((file) => ({ file, url: URL.createObjectURL(file) }))].slice(0, MAX_IMAGES));
     ref.current?.focus();
   };
+
+  // Take each hand-off once, even when effects run twice in development.
+  const taken = useRef(0);
+  useEffect(() => {
+    if (!incoming?.files.length || taken.current === incoming.n) return;
+    taken.current = incoming.n;
+    addFiles(incoming.files);
+    onIncomingTaken?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incoming?.n]);
+
+  const replaceFile = (i: number, file: File) =>
+    setFiles((cur) => {
+      if (!cur[i]) return cur;
+      URL.revokeObjectURL(cur[i].url);
+      return cur.map((f, k) => (k === i ? { file, url: URL.createObjectURL(file) } : f));
+    });
 
   const removeFile = (i: number) =>
     setFiles((cur) => {
@@ -140,12 +162,30 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
           {files.map((f, i) => (
             <span className="attachment" key={f.url}>
               <img src={f.url} alt={f.file.name} />
+              {f.file.type !== "image/gif" && (
+                <button className="attachment-markup" onClick={() => setMarking(i)} aria-label={`Mark up ${f.file.name}`} title="Mark up">
+                  ✎
+                </button>
+              )}
               <button className="attachment-remove" onClick={() => removeFile(i)} aria-label={`Remove ${f.file.name}`}>
                 ×
               </button>
             </span>
           ))}
         </div>
+      )}
+      {marking !== null && files[marking] && (
+        <MarkupEditor
+          src={files[marking].url}
+          name={files[marking].file.name}
+          doneLabel="Done"
+          onCancel={() => setMarking(null)}
+          onDone={(file) => {
+            replaceFile(marking, file);
+            setMarking(null);
+            ref.current?.focus();
+          }}
+        />
       )}
       {note && <p className="composer-note">{note}</p>}
       <div className="composer-row">

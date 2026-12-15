@@ -1,0 +1,141 @@
+/* Snapback-style markup on images: a full-window editor, plus its entry points. */
+
+.picture-wrap {
+  position: relative;
+  min-width: 0;
+}
+
+.pictures.n1 .picture-wrap {
+  justify-self: start;
+  max-width: 100%;
+}
+
+.picture-markup {
+  position: absolute;
+  right: var(--ui-space-3);
+  bottom: var(--ui-space-3);
+  background: var(--ui-surface-raised);
+  border: 1px solid var(--ui-border);
+  box-shadow: var(--ui-shadow);
+  opacity: 0;
+  transition: opacity var(--ui-duration-fast);
+}
+
+.picture-wrap:hover .picture-markup,
+.picture-markup:focus-visible {
+  opacity: 1;
+}
+
+.attachment-markup {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--ui-text-strong);
+  font-size: var(--ui-text-sm);
+  line-height: 1;
+  background: var(--ui-surface-raised);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-pill);
+  cursor: pointer;
+}
+
+.markup-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: var(--ui-bg);
+}
+
+.markup-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-5);
+  padding: var(--ui-space-4) var(--ui-space-5);
+  background: var(--ui-chrome);
+  border-bottom: 1px solid var(--ui-border-soft);
+}
+
+.markup-tools,
+.markup-swatches,
+.markup-history,
+.markup-finish {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+}
+
+.markup-finish {
+  margin-left: auto;
+}
+
+.markup-tool {
+  height: 28px;
+  padding: 0 var(--ui-space-4);
+  color: var(--ui-text);
+  font: inherit;
+  font-size: var(--ui-text-sm);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-sm);
+  cursor: pointer;
+}
+
+.markup-tool:hover {
+  background: var(--ui-surface-hover);
+}
+
+.markup-tool.selected {
+  color: var(--ui-text-strong);
+  background: var(--ui-accent-soft);
+  border-color: var(--ui-accent-border);
+}
+
+.markup-swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  background: var(--swatch);
+  border: 2px solid var(--ui-border);
+  border-radius: var(--ui-radius-pill);
+  cursor: pointer;
+}
+
+.markup-swatch.selected {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+}
+
+.markup-size {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-sm);
+}
+
+.markup-stage {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: var(--ui-space-6);
+  overflow: hidden;
+}
+
+.markup-canvas {
+  max-width: 100%;
+  max-height: calc(100vh - 120px);
+  border-radius: var(--ui-radius-sm);
+  box-shadow: var(--ui-shadow);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.markup-note {
+  color: var(--ui-text-muted);
+}
