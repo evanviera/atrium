@@ -25,7 +25,7 @@ Evan, Dec 15: build everything set aside after 0.1. Design in [plan.md](plan.md#
 - [x] Limn card previews (live with your Limn folder), Open in Limn; links open in the browser
 - [x] Sign-in with an email code, invite by email, join and recover computers by signing in
 - [x] Resend set up for forme.md and the relay's two secrets set (relay deployed Dec 15, version aeeedc21)
-- [ ] Release 0.2.0 (relay already deployed)
+- [x] Release 0.2.0 (relay already deployed)
 
 ## Later
 
