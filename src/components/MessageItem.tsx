@@ -6,7 +6,10 @@ import { ago, clock } from "../lib/time.js";
 import { Avatar } from "./Avatar.js";
 import { Composer } from "./Composer.js";
 import { MessageImages } from "./MessageImages.js";
+import type { FormeLinkTools } from "./LinkPreviews";
+import { LinkPreviews } from "./LinkPreviews.js";
 import type { ImageRef } from "../lib/images";
+import type { Mark } from "../lib/markup";
 
 interface Props {
   m: Message;
@@ -24,6 +27,8 @@ interface Props {
   onSaveEdit(m: Message, text: string): void;
   onDelete(m: Message): void;
   onReact(m: Message, emoji: string): void;
+  onMarkup?(m: Message, img: ImageRef, src: string, marks: Mark[]): void;
+  linkTools?: FormeLinkTools;
 }
 
 export function MessageItem(props: Props) {
@@ -58,7 +63,8 @@ export function MessageItem(props: Props) {
                 {m.edited && <span className="edited"> (edited)</span>}
               </div>
             )}
-            {m.images.length > 0 && <MessageImages images={m.images} imageUrl={imageUrl} />}
+            {props.linkTools && m.text && <LinkPreviews text={m.text} tools={props.linkTools} />}
+            {m.images.length > 0 && <MessageImages images={m.images} markup={m.markup} imageUrl={imageUrl} onMarkup={props.onMarkup && ((img, src, marks) => props.onMarkup!(m, img, src, marks))} />}
           </>
         )}
         {m.reactions.length > 0 && (

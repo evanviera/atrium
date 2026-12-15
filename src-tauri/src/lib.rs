@@ -170,6 +170,23 @@ fn reveal_folder(folder: String) -> Result<(), String> {
     open::that_detached(folder).map_err(|e| e.to_string())
 }
 
+/// Links in messages open in the browser, or in the Forme app they belong to.
+/// Only these schemes, so a message can't open a file or run something.
+pub fn is_openable_link(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    url.len() <= 2048
+        && !url.chars().any(|c| c.is_control() || c.is_whitespace())
+        && ["https://", "http://", "mailto:", "limn://", "locus://"].iter().any(|p| lower.starts_with(p))
+}
+
+#[tauri::command]
+fn open_link(url: String) -> Result<(), String> {
+    if !is_openable_link(&url) {
+        return Err("Atrium only opens web, mail and Forme app links.".into());
+    }
+    open::that_detached(url).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn restart_app(app: AppHandle) {
     app.restart();
@@ -206,6 +223,7 @@ pub fn run() {
             save_file,
             load_file,
             reveal_folder,
+            open_link,
             restart_app
         ])
         .run(tauri::generate_context!())

@@ -84,6 +84,10 @@ export function mockBackend(): Backend {
       set("notified", JSON.stringify(list));
     },
     async revealFolder() {},
+    async openLink(url) {
+      // Recorded for the e2e tests.
+      set("opened", JSON.stringify([...(JSON.parse(get("opened") ?? "[]") as string[]), url]));
+    },
     on(event, handler) {
       const set = listeners.get(event) ?? new Set();
       listeners.set(event, set);

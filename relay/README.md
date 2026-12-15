@@ -35,6 +35,34 @@ app's default relay is `wss://atrium-relay.forme.md` (`src/lib/relayUrl.ts`).
 Live since Dec 14, 2026 on the free Workers plan (Evan's account), deployed
 from the Mac Studio.
 
+## Sign-in (account service)
+
+`accounts.ts` runs in a second Durable Object (`AccountService`, one
+instance). It emails 6-digit codes through [Resend](https://resend.com)
+(free tier: 3,000 emails a month) and signs attestations with its own
+Ed25519 key. Until both secrets are set, `/auth/*` answers 503 and the app
+says email sign-in isn't set up; invite links keep working.
+
+One-time setup:
+
+1. Resend: add the domain `forme.md`, add the DNS records it lists in
+   Cloudflare (DNS only), wait for Verified, make an API key (sending only).
+2. On the Mac Studio, in `relay/`:
+
+   ```sh
+   npx wrangler secret put RESEND_API_KEY        # paste the Resend key
+   openssl rand -hex 32 | npx wrangler secret put ACCOUNT_SIGNING_KEY
+   npx wrangler deploy
+   ```
+
+   Don't change `ACCOUNT_SIGNING_KEY` later: every sign-in is checked
+   against it. Codes come from `MAIL_FROM` in `wrangler.toml`.
+
+HTTP, all JSON: `GET /auth/key`; `POST /auth/start {email}`,
+`/auth/verify {email, code, device, at, sig}` (returns the attestation and
+the email's workspaces); signed requests (attestation + device signature):
+`/auth/workspaces`, `/auth/remember`, `/auth/forget`, `/auth/invite`.
+
 ## Protocol
 
 WebSocket at `/room/<32 hex>`. Client to relay:

@@ -1,0 +1,59 @@
+/* Previews of links to other Forme apps */
+.forme-links {
+  display: grid;
+  gap: var(--ui-space-3);
+  max-width: 480px;
+  margin-top: var(--ui-space-3);
+}
+
+.forme-link {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-5);
+  padding: var(--ui-space-4) var(--ui-space-5);
+  background: var(--ui-surface-1);
+  border: 1px solid var(--ui-border-soft);
+  border-radius: var(--ui-radius-lg);
+}
+
+.forme-link-body {
+  display: grid;
+  flex: 1;
+  gap: var(--ui-space-1);
+  min-width: 0;
+}
+
+.forme-link-app {
+  color: var(--ui-text-faint);
+  font-size: var(--ui-text-xs);
+}
+
+.forme-link-title {
+  overflow: hidden;
+  color: var(--ui-text-strong);
+  font-weight: var(--ui-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.forme-link-title.done {
+  color: var(--ui-text-muted);
+}
+
+.forme-link-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-sm);
+}
+
+.status-dot {
+  width: var(--ui-size-dot);
+  height: var(--ui-size-dot);
+  border-radius: var(--ui-radius-pill);
+}
+
+.status-dot.done {
+  background: var(--ui-success);
+}

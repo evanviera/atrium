@@ -18,6 +18,19 @@ export default function App() {
 
   useEffect(() => applyPrefs(prefs), [prefs]);
 
+  // Links in messages open in the browser (or the Forme app they belong to), never in Atrium's window.
+  useEffect(() => {
+    if (!backend) return;
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as HTMLElement | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a) return;
+      e.preventDefault();
+      void backend.openLink(a.getAttribute("href")!);
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, [backend]);
+
   useEffect(() => {
     void (async () => {
       try {
@@ -64,20 +77,22 @@ export default function App() {
 
   const onJoined = (ws: WorkspaceConfig) => {
     const others = config.workspaces.filter((w) => w.id !== ws.id);
-    save({ workspaces: [...others, ws], current: ws.id });
+    save({ ...config, workspaces: [...others, ws], current: ws.id });
     setAdding(false);
   };
 
   return (
     <>
       {!current || adding ? (
-        <Welcome backend={backend} secret={secret} onDone={onJoined} onCancel={current ? () => setAdding(false) : undefined} />
+        <Welcome backend={backend} secret={secret} account={config.account} onAccount={(account) => save({ ...config, account })} known={config.workspaces.filter((w) => w.key).map((w) => w.id)} onDone={onJoined} onCancel={current ? () => setAdding(false) : undefined} />
       ) : (
         <WorkspaceScreen
           key={current.id}
           backend={backend}
           secret={secret}
           config={current}
+          account={config.account}
+          onAccount={(account) => save({ ...config, account })}
           workspaces={config.workspaces}
           prefs={prefs}
           setPrefs={setPrefs}
@@ -86,7 +101,7 @@ export default function App() {
           onUpdate={(patch) => updateWorkspace(current.id, patch)}
           onLeave={() => {
             const rest = config.workspaces.filter((w) => w.id !== current.id);
-            save({ workspaces: rest, current: rest[0]?.id ?? null });
+            save({ ...config, workspaces: rest, current: rest[0]?.id ?? null });
           }}
         />
       )}

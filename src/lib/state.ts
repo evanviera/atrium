@@ -2,6 +2,11 @@ import type { AtriumEvent } from "./events";
 import { isDm, tag, tagsOf, WORKSPACE_ROOM } from "./events.js";
 import type { ImageRef } from "./images";
 import { parseImageTags } from "./images.js";
+import type { Members } from "./members";
+import { guessOwner, resolveMembers, stillCounts } from "./members.js";
+import type { Markup } from "./markup";
+import { parseMarkupTags } from "./markup.js";
+import { verifyAttestation } from "./account.js";
 
 // Turns the flat list of signed events into what the app shows. Pure, so it
 // runs the same on any copy of the history: rebuild it whenever events arrive.
@@ -41,6 +46,8 @@ export interface Message {
   deleted: boolean;
   mentions: string[];
   images: ImageRef[];
+  /** Drawings over images in this message (Snapback-style markup). */
+  markup: Markup[];
   reactions: Reaction[];
   /** Replies, oldest first (only on top-level messages). */
   replies: Message[];
@@ -57,8 +64,14 @@ export interface NowLine {
 export interface WorkspaceView {
   /** Device key -> the person it belongs to (their first device's key). */
   personOf: Map<string, string>;
-  /** Person -> all their devices. */
+  /** Person -> all their devices (unlinked ones left out). */
   devices: Map<string, string[]>;
+  /** Owner, admins, removed people and unlinked computers. */
+  members: Members;
+  /** Removed people's names, for "Add back". */
+  removedProfiles: Profile[];
+  /** Person -> the email they signed in with (checked against the relay's key). */
+  emails: Map<string, string>;
   channels: Channel[];
   profiles: Map<string, Profile>;
   /** Top-level messages per room, oldest first. */
@@ -108,12 +121,50 @@ export function resolveLinks(events: AtriumEvent[]): Map<string, string> {
   return personOf;
 }
 
-export function buildView(events: Iterable<AtriumEvent>): WorkspaceView {
-  const sorted = [...events].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
-  const personOf = resolveLinks(sorted);
+/** Signed-in computers. A profile can carry ["acct", attestation]: the relay
+ *  vouching that this computer belongs to an email. A later computer with
+ *  the same email becomes the same person as the first. */
+export function resolveAccounts(sorted: AtriumEvent[], personOf: Map<string, string>, relayKey: string | null): Map<string, string> {
+  const emails = new Map<string, string>();
+  const byEmail = new Map<string, string>();
+  if (!relayKey) return emails;
+  for (const e of sorted) {
+    if (e.kind !== "profile" || e.room !== WORKSPACE_ROOM) continue;
+    const raw = tag(e, "acct");
+    if (!raw) continue;
+    let att: unknown;
+    try {
+      att = JSON.parse(raw);
+    } catch {
+      continue;
+    }
+    if (!verifyAttestation(att, relayKey, e.pubkey)) continue;
+    const email = att.email;
+    const first = byEmail.get(email);
+    let person = personOf.get(e.pubkey) ?? e.pubkey;
+    if (first && first !== person && !personOf.has(e.pubkey)) {
+      personOf.set(e.pubkey, first);
+      person = first;
+    }
+    if (!first) byEmail.set(email, person);
+    if (!emails.has(person)) emails.set(person, email);
+  }
+  return emails;
+}
+
+/** `owner`: the workspace's owner when this computer knows it (from the
+ *  invite, or pinned earlier); otherwise it's worked out from the history. */
+export function buildView(events: Iterable<AtriumEvent>, owner: string | null = null, relayKey: string | null = null): WorkspaceView {
+  const all = [...events].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+  const personOf = resolveLinks(all);
+  const emails = resolveAccounts(all, personOf, relayKey);
+  const members = resolveMembers(all, personOf, owner ?? guessOwner(all, personOf));
+  // A removed person's later events, and an unlinked computer's, don't count.
+  const sorted = all.filter((e) => stillCounts(members, e, personOf.get(e.pubkey) ?? e.pubkey));
   const who = (e: AtriumEvent) => personOf.get(e.pubkey) ?? e.pubkey;
   const devices = new Map<string, string[]>();
   for (const e of sorted) {
+    if (members.unlinked.has(e.pubkey)) continue;
     const p = who(e);
     const list = devices.get(p) ?? [];
     if (!list.includes(e.pubkey)) list.push(e.pubkey);
@@ -159,7 +210,7 @@ export function buildView(events: Iterable<AtriumEvent>): WorkspaceView {
         // A DM only counts if its author is one of the room's two people.
         if (isDm(e.room) && !e.room.split(":").slice(1).includes(who(e))) break;
         const replyTo = tag(e, "reply");
-        const m: Message = { id: e.id, room: e.room, author: who(e), at: e.at, text: e.content, edited: false, deleted: false, mentions: tagsOf(e, "p"), images: parseImageTags(e.tags), reactions: [], replies: [], replyTo };
+        const m: Message = { id: e.id, room: e.room, author: who(e), at: e.at, text: e.content, edited: false, deleted: false, mentions: tagsOf(e, "p"), images: parseImageTags(e.tags), markup: parseMarkupTags(e.tags), reactions: [], replies: [], replyTo };
         messages.set(e.id, m);
         order.push(m);
         break;
@@ -194,6 +245,7 @@ export function buildView(events: Iterable<AtriumEvent>): WorkspaceView {
       m.deleted = true;
       m.text = "";
       m.images = [];
+      m.markup = [];
       m.reactions = [];
     }
   }
@@ -222,7 +274,12 @@ export function buildView(events: Iterable<AtriumEvent>): WorkspaceView {
   for (const [room, list] of rooms) rooms.set(room, list.filter((m) => !m.deleted || m.replies.some((r) => !r.deleted)));
 
   const channelList = [...channels.values()].sort((a, b) => a.createdAt - b.createdAt);
-  return { personOf, devices, channels: channelList, profiles, rooms, now, latest };
+  const removedProfiles: Profile[] = [];
+  for (const p of members.removed.keys()) {
+    removedProfiles.push(profiles.get(p) ?? { pubkey: p, name: `Someone (${p.slice(0, 6)})` });
+    profiles.delete(p);
+  }
+  return { personOf, devices, members, removedProfiles, emails, channels: channelList, profiles, rooms, now, latest };
 }
 
 /** The person a device belongs to. */
@@ -231,7 +288,7 @@ export function personOf(view: WorkspaceView, device: string): string {
 }
 
 export function displayName(view: WorkspaceView, pubkey: string): string {
-  return view.profiles.get(pubkey)?.name ?? `Someone (${pubkey.slice(0, 6)})`;
+  return (view.profiles.get(pubkey) ?? view.removedProfiles.find((p) => p.pubkey === pubkey))?.name ?? `Someone (${pubkey.slice(0, 6)})`;
 }
 
 /** DM rooms you're in, most recent first. */

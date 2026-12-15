@@ -216,3 +216,33 @@
   color: var(--ui-text-strong);
   background: var(--ui-surface-3);
 }
+
+/* Settings > People and Your computers */
+.member-list {
+  display: grid;
+  gap: var(--ui-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.member-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-4);
+  min-height: 32px;
+}
+
+.member-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ui-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.member-actions {
+  display: flex;
+  gap: var(--ui-space-2);
+}

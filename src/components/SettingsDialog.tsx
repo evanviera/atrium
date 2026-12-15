@@ -8,6 +8,9 @@ import { AGENTS_MD, manifestText, parseManifest } from "../lib/folder.js";
 import { makeInvite } from "../lib/invite.js";
 import { backfillFolder } from "../lib/backfill.js";
 import { Dialog } from "./Dialog.js";
+import { PeopleSection } from "./PeopleSection.js";
+import { SignIn } from "./SignIn.js";
+import type { Account } from "../lib/account";
 
 interface Props {
   backend: Backend;
@@ -18,6 +21,9 @@ interface Props {
   onUpdate(patch: Partial<WorkspaceConfig>): void;
   onLeave(): void;
   onClose(): void;
+  account?: Account;
+  onAccount(account: Account): void;
+  secret: string;
 }
 
 const THEMES: [Theme, string][] = [
@@ -35,7 +41,8 @@ const NOTIFY: [NotifyLevel, string][] = [
   ["none", "Nothing"]
 ];
 
-export function SettingsDialog({ backend, ws, config, prefs, setPrefs, onUpdate, onLeave, onClose }: Props) {
+export function SettingsDialog({ backend, ws, config, prefs, setPrefs, onUpdate, onLeave, onClose, account, onAccount, secret }: Props) {
+  const [signingIn, setSigningIn] = useState(false);
   const myName = ws.view.profiles.get(ws.me)?.name ?? "";
   const [name, setName] = useState(myName);
   const [copied, setCopied] = useState(false);
@@ -43,17 +50,20 @@ export function SettingsDialog({ backend, ws, config, prefs, setPrefs, onUpdate,
   const [leaving, setLeaving] = useState(false);
   const [linkCode, setLinkCode] = useState<string | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
-  const myDevices = ws.view.devices.get(ws.me)?.length ?? 1;
+  const myDevices = ws.view.devices.get(ws.me) ?? [];
+  const otherDevices = myDevices.filter((d) => d !== ws.device);
+  const [unlinking, setUnlinking] = useState<string | null>(null);
+  const keyInfo = { owner: ws.view.members.owner ?? undefined, epoch: config.epoch ?? 0 };
 
   const makeLinkCode = async () => {
     if (!ws.session) return;
-    const code = makeInvite({ id: config.id, name: config.name, key: config.key, relay: config.relay, link: { person: ws.me, personName: myName || "You", token: ws.session.newLinkToken() } });
+    const code = makeInvite({ id: config.id, name: config.name, key: config.key, relay: config.relay, ...keyInfo, link: { person: ws.me, personName: myName || "You", token: ws.session.newLinkToken() } });
     setLinkCode(code);
     await navigator.clipboard.writeText(code);
     setLinkCopied(true);
     setTimeout(() => setLinkCopied(false), 2000);
   };
-  const invite = makeInvite({ id: config.id, name: config.name, key: config.key, relay: config.relay });
+  const invite = makeInvite({ id: config.id, name: config.name, key: config.key, relay: config.relay, ...keyInfo });
 
   const saveName = () => {
     if (name.trim() && name.trim() !== myName) void ws.publish({ kind: "profile", room: WORKSPACE_ROOM, content: name.trim() });
@@ -63,6 +73,11 @@ export function SettingsDialog({ backend, ws, config, prefs, setPrefs, onUpdate,
     await navigator.clipboard.writeText(invite);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const addLimnFolder = async () => {
+    const folder = await backend.pickFolder();
+    if (folder && !prefs.limnFolders.includes(folder)) setPrefs({ ...prefs, limnFolders: [...prefs.limnFolders, folder] });
   };
 
   const chooseFolder = async () => {
@@ -90,13 +105,54 @@ export function SettingsDialog({ backend, ws, config, prefs, setPrefs, onUpdate,
             <input value={name} onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => e.key === "Enter" && saveName()} maxLength={60} />
           </label>
           <div className="field">
+            <span>Account</span>
+            {account ? (
+              <span className="muted">Signed in as {account.email}. Sign in with it on another computer to use your workspaces there.</span>
+            ) : signingIn ? (
+              <SignIn relay={config.relay} secret={secret} autoFocus onSignedIn={(a) => (setSigningIn(false), onAccount(a))} />
+            ) : (
+              <div className="folder-row">
+                <span className="muted">Not signed in. Sign in to invite people by email and to use your workspaces on a new computer.</span>
+                <button className="btn" onClick={() => setSigningIn(true)}>
+                  Sign in…
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="field">
             <span>Your computers</span>
             <div className="folder-row">
-              <span className="muted">{myDevices === 1 ? "This computer" : `This computer and ${myDevices - 1} more`}</span>
+              <span className="muted">{otherDevices.length === 0 ? "This computer" : `This computer and ${otherDevices.length} more`}</span>
               <button className="btn" onClick={() => void makeLinkCode()}>
                 {linkCopied ? "Copied" : "Add another computer"}
               </button>
             </div>
+            {otherDevices.length > 0 && (
+              <ul className="member-list">
+                {otherDevices.map((d) => (
+                  <li key={d} data-testid="computer">
+                    <span className="member-name">Computer {d.slice(0, 6)}</span>
+                    <span className="member-actions">
+                      {unlinking === d ? (
+                        <>
+                          <button className="btn danger small" onClick={() => void ws.session?.member([["unlink", d]]).then(() => setUnlinking(null))}>
+                            Unlink
+                          </button>
+                          <button className="btn ghost small" onClick={() => setUnlinking(null)}>
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <button className="btn ghost small" disabled={ws.status !== "live"} onClick={() => setUnlinking(d)}>
+                          Unlink…
+                        </button>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {unlinking && <small className="muted">That computer stops getting anything new here, and the invite link changes. Messages already on it stay there.</small>}
             {linkCode && <small className="muted">Link code copied. On your other computer, open Atrium, choose Join with an invite and paste it. It works once, and only while this computer is online or next opens Atrium.</small>}
           </div>
         </section>
@@ -129,6 +185,29 @@ export function SettingsDialog({ backend, ws, config, prefs, setPrefs, onUpdate,
           ))}
         </section>
 
+        <section aria-label="Limn">
+          <h3>Limn</h3>
+          <div className="field">
+            <span>Limn folders on this computer</span>
+            {prefs.limnFolders.map((f) => (
+              <div className="folder-row" key={f}>
+                <span className="folder-path">{f}</span>
+                <button className="btn ghost small" onClick={() => setPrefs({ ...prefs, limnFolders: prefs.limnFolders.filter((x) => x !== f) })}>
+                  Remove
+                </button>
+              </div>
+            ))}
+            <div className="folder-row">
+              <small className="muted">Pasted Limn card links show the card's title, list, due date and steps, kept up to date. Only this computer reads the folder.</small>
+              <button className="btn" onClick={() => void addLimnFolder()}>
+                Add…
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <PeopleSection ws={ws} config={config} account={account} secret={secret} />
+
         <section>
           <h3>{config.name}</h3>
           <div className="field">
@@ -139,7 +218,7 @@ export function SettingsDialog({ backend, ws, config, prefs, setPrefs, onUpdate,
                 {copied ? "Copied" : "Copy link"}
               </button>
             </div>
-            <small className="muted">Anyone with this link can join and read this workspace. Share it only with your team, privately.</small>
+            <small className="muted">Anyone with this link can join and read this workspace. Share it only with your team, privately. An admin can reset it under People.</small>
           </div>
           <div className="field">
             <span>Shared folder</span>

@@ -8,9 +8,9 @@ import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 // author's device key signs that id, so anyone holding a copy (the relay, a
 // teammate, the shared folder) can check who wrote it.
 
-export type Kind = "message" | "edit" | "delete" | "react" | "now" | "channel" | "profile" | "link";
+export type Kind = "message" | "edit" | "delete" | "react" | "now" | "channel" | "profile" | "link" | "member" | "key" | "join";
 
-export const KINDS: readonly Kind[] = ["message", "edit", "delete", "react", "now", "channel", "profile", "link"];
+export const KINDS: readonly Kind[] = ["message", "edit", "delete", "react", "now", "channel", "profile", "link", "member", "key", "join"];
 
 /** Workspace-level events (channels and profiles) live in this room. */
 export const WORKSPACE_ROOM = "workspace";

@@ -30,9 +30,9 @@ device A ──sealed, signed──▶ relay (Cloudflare DO per room) ──▶ 
 | # | Question | 0.1 answer | Later |
 | --- | --- | --- | --- |
 | 1 | Relay host | Cloudflare Workers + Durable Objects (SQLite-backed, hibernating WebSockets). Starts on the free Workers plan | Workers Paid ($5/month) if daily free limits are reached |
-| 2 | Accounts / sign-in | None yet: device keys plus an invite link that carries the workspace key | Milestone 2: sign-in (Supabase or similar) that maps people to device keys |
+| 2 | Accounts / sign-in | None yet: device keys plus an invite link that carries the workspace key | Milestone 2: see Sign-in below |
 | 3 | Key backup / new device | Each computer has its own key; a one-time link code makes another computer the same person (it claims, a computer of that person confirms) | Sign-in, unlinking, recovery when all computers are lost |
-| 4 | Group encryption | One workspace key, shared by invite | Rotate on member removal; MLS-style later |
+| 4 | Group encryption | One workspace key, shared by invite | 0.2: a new key on every removal, sealed to each remaining computer; MLS-style later |
 | 5 | Buffer length | 3 days, 20,000 envelopes per room | |
 | 6 | Folder required? | No. Without one, history is the relay buffer plus the device's cache; Settings can add a folder later (your own past messages are written into it) | |
 | 7 | Folder format | One file per channel per UTC day per device, JSON Lines | |
@@ -43,6 +43,100 @@ device A ──sealed, signed──▶ relay (Cloudflare DO per room) ──▶ 
 | 12 | Files and images | Images only: full file in the shared folder (or the device cache) as `files/<sha256>.<ext>`; a preview of up to 640px rides inside the signed message, so it shows before the folder syncs and for people without a folder | Snapback-style markup |
 | 13 | Who it's for | Studio team first (invite links are fine at that size) | |
 | 14 | Pricing | Free | |
+
+## Milestone 2 (0.2): people, pictures and Forme links
+
+Evan asked on Dec 15 to build everything set aside after 0.1: sign-in,
+removing members, Snapback markup and Forme link previews. How each works:
+
+### Owner, admins and removing someone
+
+- **Owner.** The person who made the workspace. New invites carry the owner
+  (`o`), so every copy agrees. For a 0.1 workspace it's the author of the
+  earliest workspace event this computer has, pinned in the device's config
+  the first time it's worked out.
+- **Admins.** The owner can make anyone an admin (a `member` event with
+  `["admin", person, "1"]`). Admins and the owner can remove people; nobody
+  can remove the owner.
+- **Removing** someone is a signed `member` event (`["remove", person]`),
+  followed at once by a **new workspace key**. The admin's computer seals the
+  new key separately for every remaining computer (X25519, the same way DMs
+  are sealed) and sends it as one `key` event. Since the relay room is a hash
+  of the key, everyone moves to a new room; the removed person is left in the
+  old one and can't read anything new, channels or DMs. Old invite links stop
+  working too, so **Reset invite link** uses the same step without removing
+  anyone (for a link that leaked).
+- The `key` event goes through the old room and into the shared folder, so a
+  computer that was offline picks it up from either. If two admins change the
+  key at once, every computer takes the same winner (highest epoch, then
+  lowest event id).
+- Events a removed person signs after their removal are ignored, and they
+  leave the people list. An admin can add them back.
+- **The shared folder is plain files.** Removing someone from Atrium can't
+  take back a Drive or Dropbox share, so the remove dialog says to unshare the
+  folder too.
+
+### Snapback markup on any image
+
+- Hover an image (or open it) > **Mark up**. The editor has Snapback's tools:
+  pen, arrow, box, highlight, text and numbered pins, in Snapback's
+  annotation colors (user content, marked `brand-ignore`), with undo.
+- **Post** sends a reply in the image's thread. The reply carries the same
+  image (`img` tag) plus a `markup` tag with the drawing as vector JSON, so
+  it's small, crisp at any size, and readable by agents. Pin notes become the
+  reply's text ("1. Tighten this gap").
+- The image file is never changed; the drawing is drawn over it.
+
+### Forme link previews
+
+- A Limn card link (`limn://card/<id>` from Limn's **Copy card link**, or
+  `https://limn.forme.md/open/card/<id>`) shows a small preview under the
+  message with **Open in Limn**.
+- **Live:** add your Limn workspace folder in Settings (kept on this computer)
+  and the preview shows the card's title, list, due date, steps and done
+  state, read from `cards/<id>.md` and refreshed as it changes. Without it,
+  the preview is just the card link and the Open button.
+- Links of any kind now open in the browser (or the app they belong to).
+- **Locus** has no shareable board links yet. When Locus adds them
+  (`locus://`), they get the same preview. Tracked in the roadmap.
+
+### Sign-in (email code, Evan's choice, Dec 15)
+
+- **The account service only vouches for emails.** A second Durable Object
+  in the same Worker (`relay/accounts.ts`, free plan) emails a 6-digit code
+  (10 minutes, 5 tries, 5 codes an hour) and, once it's typed, signs an
+  attestation: "this computer's key belongs to this email". Clients fetch
+  the service's public key from `/auth/key` and check every attestation
+  with it. It never sees messages or workspace keys.
+- **It also keeps each email's workspace list** (id, name, relay, owner):
+  the ones they made, joined or were invited to, so a new computer can find
+  them. The goals allowed this ("accounts hold membership only").
+- **Profiles carry the attestation** (`["acct", ...]`). Two computers with
+  the same email are one person, so signing in replaces link codes (which
+  still work).
+- **Invite by email.** An admin types an email: a signed `member` event
+  `["invite", email]`, plus a request that puts the workspace on that
+  email's list and emails them. They sign in, pick it and join.
+- **Joining.** The new computer asks in the workspace's lobby (a relay room
+  named from the workspace id). Any teammate's computer that's online
+  checks the request: the attestation is good, and the email was invited or
+  belongs to someone here who hasn't been removed. Then it sends the
+  workspace key sealed for that computer. If nobody's online, the new
+  computer keeps asking.
+- **Lost every computer?** Sign in on a new one: it joins as you once any
+  teammate's computer is online. A workspace with only you in it can't be
+  recovered this way (no one is left to send the key); its history is still
+  in the shared folder.
+- A forged invite on the server gets nobody in: teammates' computers check
+  the signed invite in the history. The lobby is only as private as the
+  workspace id, so a stranger who learned the id could answer a joiner with
+  a fake key; they'd only reach an empty room. Accepted for now.
+- **Invite links still work** for teams that don't want accounts; an admin
+  can reset them.
+- **Setup (once):** Resend account with forme.md verified (three DNS records
+  in Cloudflare), then on the Mac Studio: `wrangler secret put
+  RESEND_API_KEY`, `wrangler secret put ACCOUNT_SIGNING_KEY` (64 hex,
+  `openssl rand -hex 32`; keep it, changing it signs everyone out), deploy.
 
 ## Not now
 

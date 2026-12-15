@@ -13,15 +13,21 @@
 - [x] Link a second computer as the same person (one-time link code)
 - [x] Search every channel and your DMs, threads included
 - [x] Deploy the relay at atrium-relay.forme.md
-- [ ] First release (0.1.0) and forme.md download links
+- [x] First release (0.1.0) and forme.md download links
 
-## Milestone 2: people and pictures
+## Milestone 2: people, pictures and Forme links (0.2)
 
-- [ ] Sign-in (account service holds membership and device keys, never content); remove members and rotate the workspace key
-- [ ] Snapback-style markup on any image
-- [ ] Unlink a computer; recover when every computer is lost
+Evan, Dec 15: build everything set aside after 0.1. Design in [plan.md](plan.md#milestone-2-02-people-pictures-and-forme-links).
 
-## Milestone 3: the suite
+- [x] Owner and admins; remove someone (and add them back); unlink one of your computers
+- [x] New workspace key on removal, sealed to every remaining computer; Reset invite link
+- [x] Snapback-style markup on any image, posted as a reply in its thread
+- [x] Limn card previews (live with your Limn folder), Open in Limn; links open in the browser
+- [x] Sign-in with an email code, invite by email, join and recover computers by signing in
+- [x] Resend set up for forme.md and the relay's two secrets set (relay deployed Dec 15, version aeeedc21)
+- [ ] Release 0.2.0 (relay already deployed)
 
-- [ ] Live previews for pasted Limn cards and Locus boards that open in those apps
+## Later
+
+- [ ] Locus board previews, once Locus has shareable board links
 - [ ] Replace Limn's Slack integration with Atrium

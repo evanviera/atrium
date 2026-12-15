@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Backend } from "../ipc";
 import type { WorkspaceConfig } from "../types";
 import type { Prefs } from "../lib/prefs";
@@ -12,11 +12,19 @@ import { SearchView } from "./SearchView.js";
 import { SettingsDialog } from "./SettingsDialog.js";
 import { NewChannelDialog } from "./NewChannelDialog.js";
 import { PeoplePicker } from "./PeoplePicker.js";
+import type { FormeLinkTools } from "./LinkPreviews";
+import { limnNames, parseLimnCard } from "../lib/formeLinks.js";
+import type { Account } from "../lib/account";
+import { rememberWorkspace } from "../lib/account.js";
+import { JoinWaiting } from "./JoinWaiting.js";
+import { useLobbyHost } from "./useLobby.js";
 
 interface Props {
   backend: Backend;
   secret: string;
   config: WorkspaceConfig;
+  account?: Account;
+  onAccount(account: Account): void;
   workspaces: WorkspaceConfig[];
   prefs: Prefs;
   setPrefs(p: Prefs): void;
@@ -29,7 +37,14 @@ interface Props {
 export const CATCH_UP = "catch-up";
 export const SEARCH = "search";
 
-export function WorkspaceScreen({ backend, secret, config, workspaces, prefs, setPrefs, onSwitch, onAddWorkspace, onUpdate, onLeave }: Props) {
+export function WorkspaceScreen(props: Props) {
+  const { config, secret, account, onUpdate, onLeave } = props;
+  // Joined by signing in: wait for a teammate's computer to send the key.
+  if (!config.key) return <JoinWaiting config={config} secret={secret} account={account} onKey={(key, epoch) => onUpdate({ key, epoch, relaySeq: 0 })} onCancel={onLeave} />;
+  return <OpenWorkspace {...props} />;
+}
+
+function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces, prefs, setPrefs, onSwitch, onAddWorkspace, onUpdate, onLeave }: Props) {
   const roomKey = `atrium:room:${config.id}`;
   const [room, setRoomState] = useState<string>(() => localStorage.getItem(roomKey) ?? "general");
   const [dialog, setDialog] = useState<"settings" | "channel" | "dm" | null>(null);
@@ -41,9 +56,11 @@ export function WorkspaceScreen({ backend, secret, config, workspaces, prefs, se
     prefs.notify,
     room,
     (seq) => onUpdate({ relaySeq: seq }),
-    (linkTokens) => onUpdate({ linkTokens })
+    (linkTokens) => onUpdate({ linkTokens }),
+    (grant) => onUpdate({ key: grant.key, epoch: grant.epoch, relaySeq: 0 })
   );
   const { view, me, publish } = ws;
+  useLobbyHost(ws, config, secret);
 
   const setRoom = (r: string) => {
     localStorage.setItem(roomKey, r);
@@ -62,12 +79,24 @@ export function WorkspaceScreen({ backend, secret, config, workspaces, prefs, se
         await publish({ kind: "link", room: WORKSPACE_ROOM, content: "", tags: [["as", setup.linkTo.person], ["t", setup.linkTo.token]] });
         return;
       }
-      if (!view.profiles.has(me)) await publish({ kind: "profile", room: WORKSPACE_ROOM, content: setup.name });
+      const acct = account && account.relay === config.relay ? [["acct", JSON.stringify(account.att)]] : [];
+      if (!view.profiles.has(me) || acct.length) await publish({ kind: "profile", room: WORKSPACE_ROOM, content: setup.name || view.profiles.get(me)?.name || "Someone", tags: acct });
       if (setup.createGeneral && view.channels.length === 0)
         await publish({ kind: "channel", room: WORKSPACE_ROOM, tags: [["c", "general"], ["name", "general"]], content: "Everything that isn't somewhere else." });
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ws.loading, ws.session]);
+
+  // Signed in: tie this computer's profile here to the email (once the relay's
+  // key is known), and keep the workspace on the account's list for new computers.
+  const tied = useRef(false);
+  useEffect(() => {
+    const s = ws.session;
+    if (!account || account.relay !== config.relay || !s?.relayKey || ws.loading || config.setup || tied.current || ws.status !== "live") return;
+    tied.current = true;
+    if (view.emails.get(me) !== account.email) void publish({ kind: "profile", room: WORKSPACE_ROOM, content: view.profiles.get(me)?.name ?? "Someone", tags: [["acct", JSON.stringify(account.att)]] });
+    void rememberWorkspace(account, secret, { id: config.id, name: config.name, relay: config.relay, owner: view.members.owner ?? undefined }).catch(() => {});
+  });
 
   // ⌘, (Ctrl+, on Windows) opens settings; the menu has the rest.
   useEffect(() => {
@@ -96,6 +125,20 @@ export function WorkspaceScreen({ backend, secret, config, workspaces, prefs, se
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backend]);
+
+  const linkTools = useMemo<FormeLinkTools>(
+    () => ({
+      async loadCard(id) {
+        for (const folder of prefs.limnFolders) {
+          const card = parseLimnCard((await backend.readText(folder, `cards/${id}.md`)) ?? "");
+          if (card) return { ...card, ...limnNames(card.boardId ? await backend.readText(folder, `boards/${card.boardId}.json`) : null, card.listId) };
+        }
+        return null;
+      },
+      openLink: (url) => void backend.openLink(url)
+    }),
+    [backend, prefs.limnFolders]
+  );
 
   const people = useMemo(() => [...view.profiles.values()].sort((a, b) => a.name.localeCompare(b.name)), [view.profiles]);
   const channel = view.channels.find((c) => c.id === room && !c.archived);
@@ -127,7 +170,14 @@ export function WorkspaceScreen({ backend, secret, config, workspaces, prefs, se
         onAddWorkspace={onAddWorkspace}
       />
       <main className="main" aria-label={title}>
-        {activeRoom === CATCH_UP ? (
+        {view.members.removed.has(me) || view.members.unlinked.has(ws.device) ? (
+          <div className="center-screen removed-notice" role="status">
+            <p>{view.members.removed.has(me) ? `An admin removed you from ${config.name}.` : `This computer was unlinked from ${config.name}.`} Nothing new will arrive here. What's already on this computer stays.</p>
+            <button className="btn" onClick={onLeave}>
+              Leave workspace
+            </button>
+          </div>
+        ) : activeRoom === CATCH_UP ? (
           <CatchUp ws={ws} onOpen={setRoom} />
         ) : activeRoom === SEARCH ? (
           <SearchView
@@ -138,7 +188,7 @@ export function WorkspaceScreen({ backend, secret, config, workspaces, prefs, se
             }}
           />
         ) : (
-          <RoomView key={activeRoom} ws={ws} room={activeRoom} channel={channel} people={people} title={title} focus={focus} />
+          <RoomView key={activeRoom} ws={ws} room={activeRoom} channel={channel} people={people} title={title} focus={focus} linkTools={linkTools} />
         )}
       </main>
       {dialog === "settings" && (
@@ -150,6 +200,9 @@ export function WorkspaceScreen({ backend, secret, config, workspaces, prefs, se
           setPrefs={setPrefs}
           onUpdate={onUpdate}
           onLeave={onLeave}
+          account={account}
+          onAccount={onAccount}
+          secret={secret}
           onClose={() => setDialog(null)}
         />
       )}
