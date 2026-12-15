@@ -40,7 +40,7 @@ device A ──sealed, signed──▶ relay (Cloudflare DO per room) ──▶ 
 | 9 | Edits and deletes | New events. The original line stays in the folder; Atrium hides it, and the delete confirmation says so | |
 | 10 | Limits | 12 channels; 👍 ❤️ 😂 🎉 👀 ✅ | Revisit with use |
 | 11 | Mobile | Desktop first | |
-| 12 | Files and images | Images only: full file in the shared folder (or the device cache) as `files/<sha256>.<ext>`; a preview of up to 640px rides inside the signed message, so it shows before the folder syncs and for people without a folder | Snapback-style markup |
+| 12 | Files and images | Images only: full file in the shared folder (or the device cache) as `files/<sha256>.<ext>`; a preview of up to 640px rides inside the signed message, so it shows before the folder syncs and for people without a folder | Markup landed in Milestone 2: a flattened PNG copy posts like any image; the original is never changed |
 | 13 | Who it's for | Studio team first (invite links are fine at that size) | |
 | 14 | Pricing | Free | |
 

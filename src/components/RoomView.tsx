@@ -27,6 +27,13 @@ export function RoomView({ ws, room, channel, people, title, focus }: Props) {
   const stuck = useRef(true);
   const [openThreads, setOpenThreads] = useState(loadOpenThreads);
   const [editing, setEditing] = useState<string | null>(null);
+  // A marked-up image on its way to a thread's composer.
+  const [handoff, setHandoff] = useState<{ thread: string; files: File[]; n: number } | null>(null);
+  const handoffs = useRef(0);
+  const markup = (thread: string, file: File) => {
+    toggleThread(thread, true);
+    setHandoff({ thread, files: [file], n: ++handoffs.current });
+  };
   const firstUnread = useRef(ws.marks[room] ?? 0);
 
   const toggleThread = (id: string, open?: boolean) => {
@@ -137,6 +144,9 @@ export function RoomView({ ws, room, channel, people, title, focus }: Props) {
                 onDelete={remove}
                 onReact={react}
                 imageUrl={ws.imageUrl}
+                onMarkup={markup}
+                handoff={handoff}
+                onHandoffTaken={() => setHandoff(null)}
               />
             </div>
           );

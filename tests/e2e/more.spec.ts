@@ -90,3 +90,57 @@ test("a second computer becomes the same person, and search finds old messages",
   await laptop.locator(".search-hit").click();
   await expect(laptop.getByRole("heading", { name: "# general" })).toBeVisible();
 });
+
+test("anyone can mark up an image, before posting or as a reply in its thread", async ({ browser }) => {
+  const ann = await person(browser);
+  await startWorkspace(ann, "Ann");
+  const bo = await person(browser);
+  await join(bo, await copyFromSettings(ann, "Copy link"), "Bo");
+
+  // Before posting: mark up the attachment, which becomes a PNG copy.
+  await ann.getByTestId("image-input").setInputFiles("assets/icon-1024.png");
+  await ann.getByRole("button", { name: "Mark up icon-1024.png" }).click();
+  const canvas = ann.getByTestId("markup-canvas");
+  await expect(canvas).toBeVisible();
+  const done = ann.getByRole("button", { name: "Done" });
+  await expect(done).toBeDisabled();
+  const box = (await canvas.boundingBox())!;
+  await ann.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.2);
+  await ann.mouse.down();
+  await ann.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.6, { steps: 5 });
+  await ann.mouse.up();
+  await ann.keyboard.press("Control+z");
+  await expect(done).toBeDisabled();
+  await ann.keyboard.press("Control+Shift+z");
+  await done.click();
+  await expect(ann.getByRole("button", { name: "Mark up icon-1024 (marked up).png" })).toBeVisible();
+  await ann.getByLabel("Message #general").fill("Notes on the icon");
+  await ann.getByLabel("Message #general").press("Enter");
+  await expect(bo.locator(".picture img")).toBeVisible();
+
+  // After posting: Bo marks it up with a pin and a box; the copy lands in the thread.
+  await bo.locator(".picture-wrap").hover();
+  await bo.getByRole("button", { name: "Mark up" }).click();
+  const c2 = bo.getByTestId("markup-canvas");
+  await expect(c2).toBeVisible();
+  const b2 = (await c2.boundingBox())!;
+  await bo.keyboard.press("n");
+  await bo.mouse.click(b2.x + b2.width / 2, b2.y + b2.height / 2);
+  await bo.keyboard.press("r");
+  await bo.mouse.move(b2.x + 20, b2.y + 20);
+  await bo.mouse.down();
+  await bo.mouse.move(b2.x + 120, b2.y + 90, { steps: 4 });
+  await bo.mouse.up();
+  await bo.getByRole("button", { name: "Add to reply" }).click();
+  await expect(bo.getByTestId("markup-canvas")).toHaveCount(0);
+  const reply = bo.getByLabel("Reply…");
+  await expect(bo.locator(".thread .attachment img")).toBeVisible();
+  await reply.fill("Pin 1: tighten this curve");
+  await reply.press("Enter");
+
+  await ann.getByRole("button", { name: "1 reply" }).click();
+  await expect(ann.locator(".thread .picture img")).toBeVisible();
+  await expect(ann.locator(".thread").getByText("Pin 1: tighten this curve")).toBeVisible();
+  // The original message is unchanged: still one image on it.
+  await expect(ann.locator(".message:not(.reply) > .message-body > .pictures .picture")).toHaveCount(1);
+});

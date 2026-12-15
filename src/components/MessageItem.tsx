@@ -20,6 +20,11 @@ interface Props {
   onToggleThread?: () => void;
   onReply?: (text: string, images: File[]) => Promise<void>;
   imageUrl(ref: ImageRef): Promise<string | null>;
+  /** A marked-up image to put in this message's thread composer. */
+  onMarkup?: (threadOf: string, file: File) => void;
+  /** Images waiting for this thread's composer. */
+  handoff?: { thread: string; files: File[]; n: number } | null;
+  onHandoffTaken?: () => void;
   onEdit(id: string | null): void;
   onSaveEdit(m: Message, text: string): void;
   onDelete(m: Message): void;
@@ -27,7 +32,7 @@ interface Props {
 }
 
 export function MessageItem(props: Props) {
-  const { m, view, me, people, grouped, editing, threadOpen, onToggleThread, onReply, onEdit, onSaveEdit, onDelete, onReact, imageUrl } = props;
+  const { m, view, me, people, grouped, editing, threadOpen, onToggleThread, onReply, onEdit, onSaveEdit, onDelete, onReact, imageUrl, onMarkup, handoff, onHandoffTaken } = props;
   const [picker, setPicker] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const name = displayName(view, m.author);
@@ -58,7 +63,7 @@ export function MessageItem(props: Props) {
                 {m.edited && <span className="edited"> (edited)</span>}
               </div>
             )}
-            {m.images.length > 0 && <MessageImages images={m.images} imageUrl={imageUrl} />}
+            {m.images.length > 0 && <MessageImages images={m.images} imageUrl={imageUrl} onMarkup={onMarkup && ((file) => onMarkup(m.replyTo ?? m.id, file))} />}
           </>
         )}
         {m.reactions.length > 0 && (
@@ -90,7 +95,7 @@ export function MessageItem(props: Props) {
                 <MessageItem key={r.id} {...props} m={r} grouped={false} threadOpen={false} onToggleThread={undefined} onReply={undefined} />
               )
             )}
-            {onReply && <Composer people={people} placeholder="Reply…" autoFocus={live.length === 0} onSend={onReply} images compact />}
+            {onReply && <Composer people={people} placeholder="Reply…" autoFocus={live.length === 0} onSend={onReply} images compact incoming={handoff?.thread === m.id ? handoff : null} onIncomingTaken={onHandoffTaken} />}
           </div>
         )}
       </div>
