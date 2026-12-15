@@ -138,6 +138,43 @@ removing members, Snapback markup and Forme link previews. How each works:
   RESEND_API_KEY`, `wrangler secret put ACCOUNT_SIGNING_KEY` (64 hex,
   `openssl rand -hex 32`; keep it, changing it signs everyone out), deploy.
 
+## Later: the Limn bot (Evan's choice, Dec 15)
+
+Replaces Limn's Slack integration. Design only; nothing built yet.
+
+- **Why not a webhook.** Slack can take a webhook because its servers read
+  everything. Atrium's relay can't read or sign anything, so whatever posts
+  has to be a member of the workspace with keys, like a bot on Matrix or
+  Signal.
+- **One bot per workspace, set up by an admin.** "Limn" is its own member,
+  with its own key and a profile marked as a bot. The admin picks the
+  channel it posts to and which updates it sends (the same ones Limn sends
+  to Slack today: card completed, assigned, moved to a tracked list, step
+  done, @mention in a comment). Limn members map to Atrium people so
+  mentions ping the right person.
+- **It runs in everyone's Atrium, not on a server.** No always-on machine
+  or NAS to keep running, for us or for other teams. The bot's key is
+  sealed to every computer the same way the workspace key is, and it's
+  replaced in the same `key` event whenever someone is removed. If nobody
+  is online, nothing posts until someone is.
+- **Who posts a change: the computer that made it.** Limn hands the update
+  to Atrium on the same computer, and that Atrium posts it as Limn. No
+  coordination needed. A change made offline posts when that computer
+  reconnects. Changes that arrive from teammates through the synced Limn
+  folder are not posted again.
+- **Who handles things nobody authored** (a due-date reminder, or later a
+  question asked to the bot): the earliest-joined member whose computer is
+  online, in join order from the `member` events.
+- **Duplicates.** Every bot post carries an id for the change (card, what
+  changed, when). Atrium shows only the first post with a given id, so a
+  handoff glitch never shows the same update twice.
+- **Later: chat with Limn.** People can message the bot to ask about or
+  change cards; the join-order rule decides which computer answers.
+
+Open: how Limn hands an update to Atrium on the same computer (a local
+outbox file outside the shared folder, or a local call); how a computer
+knows who else is online for join order (the relay already sees hellos).
+
 ## Not now
 
-No calls or huddles, no bots or app integrations (beyond Forme links), no workflow builder, no AI summaries, no public or cross-company channels, no custom emoji.
+No calls or huddles, no bots or app integrations (beyond Forme links and the Limn bot), no workflow builder, no AI summaries, no public or cross-company channels, no custom emoji.
