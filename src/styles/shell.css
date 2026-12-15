@@ -231,3 +231,11 @@
   box-shadow: var(--ui-shadow);
   transform: translateX(-50%);
 }
+
+.removed-notice {
+  align-content: center;
+  gap: var(--ui-space-5);
+  max-width: 420px;
+  margin: 0 auto;
+  text-align: center;
+}

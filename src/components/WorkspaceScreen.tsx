@@ -41,7 +41,8 @@ export function WorkspaceScreen({ backend, secret, config, workspaces, prefs, se
     prefs.notify,
     room,
     (seq) => onUpdate({ relaySeq: seq }),
-    (linkTokens) => onUpdate({ linkTokens })
+    (linkTokens) => onUpdate({ linkTokens }),
+    (grant) => onUpdate({ key: grant.key, epoch: grant.epoch, relaySeq: 0 })
   );
   const { view, me, publish } = ws;
 
@@ -127,7 +128,14 @@ export function WorkspaceScreen({ backend, secret, config, workspaces, prefs, se
         onAddWorkspace={onAddWorkspace}
       />
       <main className="main" aria-label={title}>
-        {activeRoom === CATCH_UP ? (
+        {view.members.removed.has(me) || view.members.unlinked.has(ws.device) ? (
+          <div className="center-screen removed-notice" role="status">
+            <p>{view.members.removed.has(me) ? `An admin removed you from ${config.name}.` : `This computer was unlinked from ${config.name}.`} Nothing new will arrive here. What's already on this computer stays.</p>
+            <button className="btn" onClick={onLeave}>
+              Leave workspace
+            </button>
+          </div>
+        ) : activeRoom === CATCH_UP ? (
           <CatchUp ws={ws} onOpen={setRoom} />
         ) : activeRoom === SEARCH ? (
           <SearchView

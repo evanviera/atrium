@@ -9,6 +9,10 @@ export interface WorkspaceConfig {
   folder: string | null;
   /** Relay sequence of the last envelope received. */
   relaySeq: number;
+  /** The person who made the workspace, when known (from the invite). */
+  owner?: string;
+  /** How many times the workspace key has changed (0 = the first key). */
+  epoch?: number;
   /** First-run steps still to send once the workspace opens. */
   setup?: { name: string; createGeneral: boolean; linkTo?: { person: string; token: string } };
   /** Link codes this device has handed out and not seen used yet. */

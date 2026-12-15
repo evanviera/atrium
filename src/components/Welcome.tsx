@@ -3,6 +3,7 @@ import type { Backend } from "../ipc";
 import type { WorkspaceConfig } from "../types";
 import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
 import { newWorkspaceKey } from "../lib/envelope.js";
+import { publicKeyOf } from "../lib/events.js";
 import { AGENTS_MD, manifestText, parseManifest } from "../lib/folder.js";
 import { parseInvite } from "../lib/invite.js";
 import { DEFAULT_RELAY } from "../lib/relayUrl.js";
@@ -15,7 +16,7 @@ interface Props {
 }
 
 /** First run: start a workspace or join one from an invite link. */
-export function Welcome({ backend, onDone, onCancel }: Props) {
+export function Welcome({ backend, secret, onDone, onCancel }: Props) {
   const [mode, setMode] = useState<"create" | "join">("create");
   const [wsName, setWsName] = useState("");
   const [name, setName] = useState("");
@@ -42,7 +43,7 @@ export function Welcome({ backend, onDone, onCancel }: Props) {
       const existing = folder ? parseManifest(await backend.readText(folder, "atrium.json")) : null;
       if (mode === "create") {
         if (existing) throw new Error(`This folder already holds the workspace "${existing.name}". Ask a teammate for an invite link to join it.`);
-        const ws: WorkspaceConfig = { id: bytesToHex(randomBytes(16)), name: wsName.trim(), key: newWorkspaceKey(), relay: DEFAULT_RELAY, folder, relaySeq: 0, setup: { name: name.trim(), createGeneral: true } };
+        const ws: WorkspaceConfig = { id: bytesToHex(randomBytes(16)), name: wsName.trim(), key: newWorkspaceKey(), relay: DEFAULT_RELAY, folder, relaySeq: 0, owner: publicKeyOf(secret), epoch: 0, setup: { name: name.trim(), createGeneral: true } };
         if (folder) {
           await backend.writeText(folder, "atrium.json", manifestText({ id: ws.id, name: ws.name, relay: ws.relay }));
           await backend.writeText(folder, "AGENTS.md", AGENTS_MD);
@@ -55,7 +56,7 @@ export function Welcome({ backend, onDone, onCancel }: Props) {
           await backend.writeText(folder, "AGENTS.md", AGENTS_MD);
         }
         const setup = parsed.link ? { name: parsed.link.personName, createGeneral: false, linkTo: { person: parsed.link.person, token: parsed.link.token } } : { name: name.trim(), createGeneral: false };
-        onDone({ id: parsed.id, name: parsed.name, key: parsed.key, relay: parsed.relay, folder, relaySeq: 0, setup });
+        onDone({ id: parsed.id, name: parsed.name, key: parsed.key, relay: parsed.relay, folder, relaySeq: 0, owner: parsed.owner, epoch: parsed.epoch ?? 0, setup });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));

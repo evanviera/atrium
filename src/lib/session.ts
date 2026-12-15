@@ -4,7 +4,9 @@ import type { WorkspaceConfig } from "../types";
 import type { AtriumEvent, Draft } from "./events";
 import { dmPeer, isDm, parseLines, publicKeyOf, signEvent, tag, WORKSPACE_ROOM } from "./events.js";
 import type { Envelope } from "./envelope";
-import { dmKey, open, relayRoom, seal, signHello } from "./envelope.js";
+import { dmKey, newWorkspaceKey, open, relayRoom, seal, signHello } from "./envelope.js";
+import type { KeyGrant } from "./keys";
+import { keyDraft, latestKeyEvent, openGrant } from "./keys.js";
 import { folderPath, isHistoryFile } from "./folder.js";
 import type { WorkspaceView } from "./state";
 import { buildView, personOf } from "./state.js";
@@ -46,7 +48,9 @@ export class Session {
     public config: WorkspaceConfig,
     private secret: string,
     private saveSeq: (seq: number) => void,
-    private saveLinkTokens: (tokens: string[]) => void = () => {}
+    private saveLinkTokens: (tokens: string[]) => void = () => {},
+    /** A new workspace key arrived for this computer: move to it. */
+    private onNewKey: (grant: KeyGrant) => void = () => {}
   ) {
     this.me = publicKeyOf(secret);
   }
@@ -70,10 +74,45 @@ export class Session {
     const fresh = events.filter((e) => !this.events.has(e.id));
     if (fresh.length === 0) return fresh;
     for (const e of fresh) this.events.set(e.id, e);
-    this.view = buildView(this.events.values());
+    this.view = buildView(this.events.values(), this.config.owner ?? null);
     this.emit({ events: fresh, live });
     this.confirmLinks(fresh);
+    if (fresh.some((e) => e.kind === "key" || e.kind === "member")) this.checkKey();
     return fresh;
+  }
+
+  private keyTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Has the workspace key changed past ours, with a grant for this computer? */
+  private checkKey() {
+    const e = latestKeyEvent(this.events.values(), this.view.members, this.view.personOf);
+    if (!e || this.keyTimer) return;
+    const grant = openGrant(e, this.secret, this.me);
+    if (!grant || grant.epoch <= (this.config.epoch ?? 0)) return;
+    // Our own change: give the old room a moment to take it before we move.
+    this.keyTimer = setTimeout(() => !this.stopped && this.onNewKey(grant), e.pubkey === this.me ? 1500 : 0);
+  }
+
+  /** Make a new workspace key and seal it for every computer still in the
+   *  workspace. Everyone (this computer too) moves to it when it arrives. */
+  async changeKey(): Promise<void> {
+    const { members } = this.view;
+    const devices = new Set<string>();
+    for (const [person, list] of this.view.devices) {
+      if (members.removed.has(person)) continue;
+      for (const d of list) if (!members.unlinked.has(d)) devices.add(d);
+    }
+    devices.add(this.me);
+    const latest = latestKeyEvent(this.events.values(), members, this.view.personOf);
+    const epoch = Math.max(this.config.epoch ?? 0, latest ? Number(tag(latest, "epoch")) : 0) + 1;
+    await this.publish(keyDraft(this.secret, newWorkspaceKey(), epoch, devices));
+  }
+
+  /** Admin and membership changes. Removing someone or unlinking a computer
+   *  also changes the key, so they can't read anything new. */
+  async member(tags: string[][]): Promise<void> {
+    await this.publish({ kind: "member", room: WORKSPACE_ROOM, content: "", tags });
+    if (tags.some((t) => t[0] === "remove" || t[0] === "unlink")) await this.changeKey();
   }
 
   async start(): Promise<void> {
@@ -86,6 +125,7 @@ export class Session {
     }
     this.add(loaded, false);
     this.emit(null);
+    this.checkKey();
     this.connect();
   }
 
@@ -256,6 +296,7 @@ export class Session {
   stop() {
     this.stopped = true;
     if (this.retryTimer) clearTimeout(this.retryTimer);
+    if (this.keyTimer) clearTimeout(this.keyTimer);
     this.stopWatch?.();
     this.socket?.close();
     this.listeners.clear();

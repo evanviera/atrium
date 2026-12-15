@@ -11,6 +11,7 @@ import type { ReadMarks } from "../lib/prefs";
 import type { ImageRef } from "../lib/images";
 import { fullImageUrl, imagePath } from "../lib/images.js";
 import { loadReadMarks, saveReadMarks } from "../lib/prefs.js";
+import type { KeyGrant } from "../lib/keys";
 
 export interface WorkspaceState {
   session: Session | null;
@@ -40,7 +41,8 @@ export function useWorkspace(
   notify: NotifyLevel,
   activeRoom: string | null,
   onSeq: (seq: number) => void,
-  onLinkTokens: (tokens: string[]) => void
+  onLinkTokens: (tokens: string[]) => void,
+  onNewKey: (grant: KeyGrant) => void
 ): WorkspaceState {
   const [session, setSession] = useState<Session | null>(null);
   const [view, setView] = useState<WorkspaceView>(() => buildView([]));
@@ -55,6 +57,8 @@ export function useWorkspace(
   seqRef.current = onSeq;
   const linkRef = useRef(onLinkTokens);
   linkRef.current = onLinkTokens;
+  const keyRef = useRef(onNewKey);
+  keyRef.current = onNewKey;
 
   useEffect(() => {
     let seqTimer: ReturnType<typeof setTimeout> | null = null;
@@ -66,7 +70,8 @@ export function useWorkspace(
         if (seqTimer) clearTimeout(seqTimer);
         seqTimer = setTimeout(() => seqRef.current(seq), 1000);
       },
-      (tokens) => linkRef.current(tokens)
+      (tokens) => linkRef.current(tokens),
+      (grant) => keyRef.current(grant)
     );
     setSession(s);
     setLoading(true);
