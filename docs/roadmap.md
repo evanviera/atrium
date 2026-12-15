@@ -25,3 +25,5 @@
 
 - [ ] Live previews for pasted Limn cards and Locus boards that open in those apps
 - [ ] Replace Limn's Slack integration with Atrium
+- [ ] Turn a message into a Limn card, without retyping it
+- [ ] Link an Atrium thread on a Limn card, so the discussion sits next to the task
