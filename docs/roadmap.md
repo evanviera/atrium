@@ -27,3 +27,4 @@
 - [ ] Replace Limn's Slack integration with Atrium
 - [ ] Turn a message into a Limn card, without retyping it
 - [ ] Link an Atrium thread on a Limn card, so the discussion sits next to the task
+- [ ] Optional "sign in with Atrium" for Limn: on a computer signed in to Atrium, Limn picks your identity and signs your comments with your key; teams can leave it off and keep Limn's trust-based identity (needs Milestone 2 sign-in)
