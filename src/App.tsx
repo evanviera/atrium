@@ -18,6 +18,19 @@ export default function App() {
 
   useEffect(() => applyPrefs(prefs), [prefs]);
 
+  // Links in messages open in the browser (or the Forme app they belong to), never in Atrium's window.
+  useEffect(() => {
+    if (!backend) return;
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as HTMLElement | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a) return;
+      e.preventDefault();
+      void backend.openLink(a.getAttribute("href")!);
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, [backend]);
+
   useEffect(() => {
     void (async () => {
       try {

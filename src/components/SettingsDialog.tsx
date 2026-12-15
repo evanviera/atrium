@@ -69,6 +69,11 @@ export function SettingsDialog({ backend, ws, config, prefs, setPrefs, onUpdate,
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const addLimnFolder = async () => {
+    const folder = await backend.pickFolder();
+    if (folder && !prefs.limnFolders.includes(folder)) setPrefs({ ...prefs, limnFolders: [...prefs.limnFolders, folder] });
+  };
+
   const chooseFolder = async () => {
     const folder = await backend.pickFolder();
     if (!folder) return;
@@ -157,6 +162,27 @@ export function SettingsDialog({ backend, ws, config, prefs, setPrefs, onUpdate,
               <span>{label}</span>
             </label>
           ))}
+        </section>
+
+        <section aria-label="Limn">
+          <h3>Limn</h3>
+          <div className="field">
+            <span>Limn folders on this computer</span>
+            {prefs.limnFolders.map((f) => (
+              <div className="folder-row" key={f}>
+                <span className="folder-path">{f}</span>
+                <button className="btn ghost small" onClick={() => setPrefs({ ...prefs, limnFolders: prefs.limnFolders.filter((x) => x !== f) })}>
+                  Remove
+                </button>
+              </div>
+            ))}
+            <div className="folder-row">
+              <small className="muted">Pasted Limn card links show the card's title, list, due date and steps, kept up to date. Only this computer reads the folder.</small>
+              <button className="btn" onClick={() => void addLimnFolder()}>
+                Add…
+              </button>
+            </div>
+          </div>
         </section>
 
         <PeopleSection ws={ws} workspaceName={config.name} />

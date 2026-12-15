@@ -9,6 +9,7 @@ import { imageTag, prepareImage } from "../lib/images.js";
 import { Composer } from "./Composer.js";
 import { NowLine } from "./NowLine.js";
 import { MarkupEditor } from "./MarkupEditor.js";
+import type { FormeLinkTools } from "./LinkPreviews";
 import type { ImageRef } from "../lib/images";
 import type { Mark } from "../lib/markup";
 import { markupTag, pinNotes } from "../lib/markup.js";
@@ -21,10 +22,11 @@ interface Props {
   title: string;
   /** A message to scroll to (from search); opens its thread if it's a reply. */
   focus?: { id: string; threadOf?: string; n: number } | null;
+  linkTools?: FormeLinkTools;
 }
 
 /** A channel or DM: header, the "now" line, messages with their threads inline, and the composer. */
-export function RoomView({ ws, room, channel, people, title, focus }: Props) {
+export function RoomView({ ws, room, channel, people, title, focus, linkTools }: Props) {
   const { view, me, publish } = ws;
   const messages = view.rooms.get(room) ?? [];
   const listRef = useRef<HTMLDivElement>(null);
@@ -154,6 +156,7 @@ export function RoomView({ ws, room, channel, people, title, focus }: Props) {
                 onReact={react}
                 onMarkup={(msg, img, src, marks) => setMarking({ m: msg, img, src, marks })}
                 imageUrl={ws.imageUrl}
+                linkTools={linkTools}
               />
             </div>
           );

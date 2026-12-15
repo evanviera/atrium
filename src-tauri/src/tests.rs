@@ -87,3 +87,13 @@ fn percent_decoding() {
     assert_eq!(crate::percent_decode("%2FUsers%2Fme%2FTeam%20chat"), "/Users/me/Team chat");
     assert_eq!(crate::percent_decode("100%"), "100%");
 }
+
+#[test]
+fn only_web_mail_and_forme_links_open() {
+    assert!(crate::is_openable_link("https://limn.forme.md/open/card/card_abc"));
+    assert!(crate::is_openable_link("limn://card/card_abc"));
+    assert!(crate::is_openable_link("mailto:a@b.co"));
+    assert!(!crate::is_openable_link("file:///etc/passwd"));
+    assert!(!crate::is_openable_link("/Applications/Calculator.app"));
+    assert!(!crate::is_openable_link("https://x.co/a b"));
+}

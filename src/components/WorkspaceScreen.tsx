@@ -12,6 +12,8 @@ import { SearchView } from "./SearchView.js";
 import { SettingsDialog } from "./SettingsDialog.js";
 import { NewChannelDialog } from "./NewChannelDialog.js";
 import { PeoplePicker } from "./PeoplePicker.js";
+import type { FormeLinkTools } from "./LinkPreviews";
+import { limnNames, parseLimnCard } from "../lib/formeLinks.js";
 
 interface Props {
   backend: Backend;
@@ -98,6 +100,20 @@ export function WorkspaceScreen({ backend, secret, config, workspaces, prefs, se
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backend]);
 
+  const linkTools = useMemo<FormeLinkTools>(
+    () => ({
+      async loadCard(id) {
+        for (const folder of prefs.limnFolders) {
+          const card = parseLimnCard((await backend.readText(folder, `cards/${id}.md`)) ?? "");
+          if (card) return { ...card, ...limnNames(card.boardId ? await backend.readText(folder, `boards/${card.boardId}.json`) : null, card.listId) };
+        }
+        return null;
+      },
+      openLink: (url) => void backend.openLink(url)
+    }),
+    [backend, prefs.limnFolders]
+  );
+
   const people = useMemo(() => [...view.profiles.values()].sort((a, b) => a.name.localeCompare(b.name)), [view.profiles]);
   const channel = view.channels.find((c) => c.id === room && !c.archived);
   const validRoom = room === CATCH_UP || room === SEARCH || !!channel || (isDm(room) && room.split(":").includes(me));
@@ -146,7 +162,7 @@ export function WorkspaceScreen({ backend, secret, config, workspaces, prefs, se
             }}
           />
         ) : (
-          <RoomView key={activeRoom} ws={ws} room={activeRoom} channel={channel} people={people} title={title} focus={focus} />
+          <RoomView key={activeRoom} ws={ws} room={activeRoom} channel={channel} people={people} title={title} focus={focus} linkTools={linkTools} />
         )}
       </main>
       {dialog === "settings" && (

@@ -8,9 +8,11 @@ export interface Prefs {
   theme: Theme;
   quiet: boolean;
   notify: NotifyLevel;
+  /** Limn workspace folders on this computer, for live card previews. */
+  limnFolders: string[];
 }
 
-const DEFAULTS: Prefs = { theme: "dark", quiet: false, notify: "mentions" };
+const DEFAULTS: Prefs = { theme: "dark", quiet: false, notify: "mentions", limnFolders: [] };
 
 export function loadPrefs(): Prefs {
   try {
