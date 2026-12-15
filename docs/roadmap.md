@@ -30,4 +30,5 @@ Evan, Dec 15: build everything set aside after 0.1. Design in [plan.md](plan.md#
 ## Later
 
 - [ ] Locus board previews, once Locus has shareable board links
-- [ ] Replace Limn's Slack integration with Atrium
+- [ ] Limn bot: replace Limn's Slack integration with a Limn member that runs in everyone's Atrium (design in [plan.md](plan.md#later-the-limn-bot-evans-choice-dec-15))
+- [ ] Chat with the Limn bot: ask about or change cards from Atrium
