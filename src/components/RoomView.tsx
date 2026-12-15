@@ -8,6 +8,10 @@ import { MessageItem } from "./MessageItem.js";
 import { imageTag, prepareImage } from "../lib/images.js";
 import { Composer } from "./Composer.js";
 import { NowLine } from "./NowLine.js";
+import { MarkupEditor } from "./MarkupEditor.js";
+import type { ImageRef } from "../lib/images";
+import type { Mark } from "../lib/markup";
+import { markupTag, pinNotes } from "../lib/markup.js";
 
 interface Props {
   ws: WorkspaceState;
@@ -28,6 +32,7 @@ export function RoomView({ ws, room, channel, people, title, focus }: Props) {
   const [openThreads, setOpenThreads] = useState(loadOpenThreads);
   const [editing, setEditing] = useState<string | null>(null);
   const firstUnread = useRef(ws.marks[room] ?? 0);
+  const [marking, setMarking] = useState<{ m: Message; img: ImageRef; src: string; marks: Mark[] } | null>(null);
 
   const toggleThread = (id: string, open?: boolean) => {
     setOpenThreads((s) => {
@@ -88,6 +93,17 @@ export function RoomView({ ws, room, channel, people, title, focus }: Props) {
     await publish({ kind: "edit", room, content: text, tags });
   };
 
+  /** Markup goes in the image's thread: the image again, plus the drawing. */
+  const postMarkup = async (marks: Mark[]) => {
+    if (!marking) return;
+    const parent = marking.m.replyTo ?? marking.m.id;
+    const tags = [["reply", parent], imageTag(marking.img), markupTag({ image: marking.img.hash, marks })];
+    stuck.current = true;
+    await publish({ kind: "message", room, content: pinNotes(marks), tags });
+    toggleThread(parent, true);
+    setMarking(null);
+  };
+
   const remove = (m: Message) => void publish({ kind: "delete", room, content: "", tags: [["e", m.id]] });
   const react = (m: Message, emoji: string) => {
     const mine = m.reactions.find((r) => r.emoji === emoji)?.by.includes(me);
@@ -136,12 +152,14 @@ export function RoomView({ ws, room, channel, people, title, focus }: Props) {
                 onSaveEdit={edit}
                 onDelete={remove}
                 onReact={react}
+                onMarkup={(msg, img, src, marks) => setMarking({ m: msg, img, src, marks })}
                 imageUrl={ws.imageUrl}
               />
             </div>
           );
         })}
       </div>
+      {marking && <MarkupEditor img={marking.img} src={marking.src} initial={marking.marks} onPost={postMarkup} onCancel={() => setMarking(null)} />}
       <Composer people={people} placeholder={placeholder} onSend={(t, files) => send(t, files)} images autoFocus onEditLast={() => {
         const mine = [...messages].reverse().find((m) => m.author === me && !m.deleted);
         if (mine) setEditing(mine.id);

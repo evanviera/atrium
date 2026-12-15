@@ -583,6 +583,7 @@
 }
 
 .picture {
+  position: relative;
   display: block;
   max-height: 420px;
   padding: 0;
@@ -627,11 +628,25 @@
   cursor: zoom-out;
 }
 
-.lightbox img {
+.lightbox-frame {
+  position: relative;
+  display: grid;
   max-width: 100%;
   max-height: 100%;
+}
+
+.lightbox img {
+  max-width: 100%;
+  max-height: calc(100vh - 2 * var(--ui-space-7));
   border-radius: var(--ui-radius-sm);
   box-shadow: var(--ui-shadow);
+}
+
+.lightbox-bar {
+  position: absolute;
+  top: var(--ui-space-5);
+  right: var(--ui-space-5);
+  z-index: 1;
 }
 
 /* Search */
