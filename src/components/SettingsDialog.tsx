@@ -9,6 +9,8 @@ import { makeInvite } from "../lib/invite.js";
 import { backfillFolder } from "../lib/backfill.js";
 import { Dialog } from "./Dialog.js";
 import { PeopleSection } from "./PeopleSection.js";
+import { SignIn } from "./SignIn.js";
+import type { Account } from "../lib/account";
 
 interface Props {
   backend: Backend;
@@ -19,6 +21,9 @@ interface Props {
   onUpdate(patch: Partial<WorkspaceConfig>): void;
   onLeave(): void;
   onClose(): void;
+  account?: Account;
+  onAccount(account: Account): void;
+  secret: string;
 }
 
 const THEMES: [Theme, string][] = [
@@ -36,7 +41,8 @@ const NOTIFY: [NotifyLevel, string][] = [
   ["none", "Nothing"]
 ];
 
-export function SettingsDialog({ backend, ws, config, prefs, setPrefs, onUpdate, onLeave, onClose }: Props) {
+export function SettingsDialog({ backend, ws, config, prefs, setPrefs, onUpdate, onLeave, onClose, account, onAccount, secret }: Props) {
+  const [signingIn, setSigningIn] = useState(false);
   const myName = ws.view.profiles.get(ws.me)?.name ?? "";
   const [name, setName] = useState(myName);
   const [copied, setCopied] = useState(false);
@@ -98,6 +104,21 @@ export function SettingsDialog({ backend, ws, config, prefs, setPrefs, onUpdate,
             <span>Your name</span>
             <input value={name} onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => e.key === "Enter" && saveName()} maxLength={60} />
           </label>
+          <div className="field">
+            <span>Account</span>
+            {account ? (
+              <span className="muted">Signed in as {account.email}. Sign in with it on another computer to use your workspaces there.</span>
+            ) : signingIn ? (
+              <SignIn relay={config.relay} secret={secret} autoFocus onSignedIn={(a) => (setSigningIn(false), onAccount(a))} />
+            ) : (
+              <div className="folder-row">
+                <span className="muted">Not signed in. Sign in to invite people by email and to use your workspaces on a new computer.</span>
+                <button className="btn" onClick={() => setSigningIn(true)}>
+                  Sign in…
+                </button>
+              </div>
+            )}
+          </div>
           <div className="field">
             <span>Your computers</span>
             <div className="folder-row">
@@ -185,7 +206,7 @@ export function SettingsDialog({ backend, ws, config, prefs, setPrefs, onUpdate,
           </div>
         </section>
 
-        <PeopleSection ws={ws} workspaceName={config.name} />
+        <PeopleSection ws={ws} config={config} account={account} secret={secret} />
 
         <section>
           <h3>{config.name}</h3>

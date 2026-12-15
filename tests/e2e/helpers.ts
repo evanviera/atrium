@@ -8,6 +8,7 @@ export async function person(browser: Browser): Promise<Page> {
 }
 
 export async function startWorkspace(page: Page, name: string) {
+  await page.getByRole("tab", { name: "Start a workspace" }).click();
   await page.getByLabel("Workspace name").fill("Studio");
   await page.getByLabel("Your name").fill(name);
   await page.getByRole("button", { name: "Choose…" }).click();

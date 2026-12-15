@@ -3,19 +3,43 @@ import type { WorkspaceState } from "./useWorkspace";
 import { displayName } from "../lib/state.js";
 import { isAdmin } from "../lib/members.js";
 import { Avatar } from "./Avatar.js";
+import type { WorkspaceConfig } from "../types";
+import type { Account } from "../lib/account";
+import { inviteByEmail, normalizeEmail } from "../lib/account.js";
 
 // Settings > People: who's here, who runs it, removing someone (which also
 // changes the workspace key) and resetting the invite link.
 
 interface Props {
   ws: WorkspaceState;
-  workspaceName: string;
+  config: WorkspaceConfig;
+  account?: Account;
+  secret: string;
 }
 
 type Confirm = { kind: "remove"; person: string } | { kind: "reset" } | null;
 
-export function PeopleSection({ ws, workspaceName }: Props) {
+export function PeopleSection({ ws, config, account, secret }: Props) {
+  const workspaceName = config.name;
   const { view, me } = ws;
+  const [email, setEmail] = useState("");
+  const [note, setNote] = useState<string | null>(null);
+  const memberEmails = new Set(view.emails.values());
+  const pending = [...view.members.invited].filter((e) => !memberEmails.has(e)).sort();
+
+  const invite = async () => {
+    const to = normalizeEmail(email);
+    if (!to || !account || !ws.session) return;
+    setNote(null);
+    await ws.session.member([["invite", to]]);
+    try {
+      await inviteByEmail(account, secret, to, { id: config.id, name: config.name, relay: config.relay, owner: view.members.owner ?? undefined }, view.profiles.get(me)?.name ?? account.email);
+      setNote(`Invited ${to}. They get an email; when they sign in to Atrium with it, they're let in.`);
+      setEmail("");
+    } catch (e) {
+      setNote(`Saved the invite, but the email didn't go out: ${e instanceof Error ? e.message : e} Tell ${to} to sign in to Atrium with that address.`);
+    }
+  };
   const { members } = view;
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [busy, setBusy] = useState(false);
@@ -63,6 +87,36 @@ export function PeopleSection({ ws, workspaceName }: Props) {
           </li>
         ))}
       </ul>
+      {iAmAdmin &&
+        (account ? (
+          <div className="field">
+            <span>Invite by email</span>
+            <div className="folder-row">
+              <input type="email" aria-label="Invite by email" value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.key === "Enter" && void run(invite)} placeholder="teammate@studio.com" />
+              <button className="btn" disabled={!normalizeEmail(email) || !live || busy} onClick={() => void run(invite)}>
+                Invite
+              </button>
+            </div>
+            {note && <small className="muted">{note}</small>}
+            {pending.length > 0 && (
+              <ul className="member-list">
+                {pending.map((p) => (
+                  <li key={p} data-testid="invited">
+                    <span className="member-name muted">{p}</span>
+                    <span className="muted small">Invited</span>
+                    <span className="member-actions">
+                      <button className="btn ghost small" disabled={!live || busy} onClick={() => void run(() => ws.session?.member([["uninvite", p]]))}>
+                        Cancel invite
+                      </button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : (
+          <small className="muted">Sign in (under You) to invite people by email.</small>
+        ))}
       {confirm?.kind === "remove" && (
         <div className="inline-confirm" role="alertdialog" aria-label="Remove person">
           <span>

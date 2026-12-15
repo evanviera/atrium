@@ -1,3 +1,5 @@
+import type { Account } from "./lib/account";
+
 /** A workspace this device has joined. Kept on the device, never in the shared folder. */
 export interface WorkspaceConfig {
   id: string;
@@ -22,6 +24,8 @@ export interface WorkspaceConfig {
 export interface AppConfig {
   workspaces: WorkspaceConfig[];
   current: string | null;
+  /** This computer's sign-in, if it has one. */
+  account?: Account;
 }
 
 export type Theme = "dark" | "graphite" | "storm" | "ash" | "fog" | "light";

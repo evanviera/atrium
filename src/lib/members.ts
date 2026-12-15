@@ -22,6 +22,8 @@ export interface Members {
   removed: Map<string, number>;
   /** Device -> when it was unlinked. */
   unlinked: Map<string, number>;
+  /** Emails an admin invited (["invite", email]; ["uninvite", email] takes it back). */
+  invited: Set<string>;
 }
 
 /** The person behind the earliest workspace event: the owner of a 0.1 workspace. */
@@ -31,7 +33,7 @@ export function guessOwner(sorted: AtriumEvent[], personOf: Map<string, string>)
 }
 
 export function resolveMembers(sorted: AtriumEvent[], personOf: Map<string, string>, owner: string | null): Members {
-  const m: Members = { owner, admins: new Set(), removed: new Map(), unlinked: new Map() };
+  const m: Members = { owner, admins: new Set(), removed: new Map(), unlinked: new Map(), invited: new Set() };
   const who = (d: string) => personOf.get(d) ?? d;
   for (const e of sorted) {
     if (e.kind !== "member" || e.room !== WORKSPACE_ROOM) continue;
@@ -42,6 +44,11 @@ export function resolveMembers(sorted: AtriumEvent[], personOf: Map<string, stri
     const isAdmin = isOwner || m.admins.has(by);
     for (const t of e.tags) {
       const target = t[1];
+      if ((t[0] === "invite" || t[0] === "uninvite") && isAdmin && target && target.length <= 200) {
+        if (t[0] === "invite") m.invited.add(target.toLowerCase());
+        else m.invited.delete(target.toLowerCase());
+        continue;
+      }
       if (!target || !HEX64.test(target)) continue;
       if (t[0] === "admin" && isOwner && target !== owner) {
         if (t[2] === "1") m.admins.add(target);

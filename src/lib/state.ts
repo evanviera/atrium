@@ -6,6 +6,7 @@ import type { Members } from "./members";
 import { guessOwner, resolveMembers, stillCounts } from "./members.js";
 import type { Markup } from "./markup";
 import { parseMarkupTags } from "./markup.js";
+import { verifyAttestation } from "./account.js";
 
 // Turns the flat list of signed events into what the app shows. Pure, so it
 // runs the same on any copy of the history: rebuild it whenever events arrive.
@@ -69,6 +70,8 @@ export interface WorkspaceView {
   members: Members;
   /** Removed people's names, for "Add back". */
   removedProfiles: Profile[];
+  /** Person -> the email they signed in with (checked against the relay's key). */
+  emails: Map<string, string>;
   channels: Channel[];
   profiles: Map<string, Profile>;
   /** Top-level messages per room, oldest first. */
@@ -118,11 +121,43 @@ export function resolveLinks(events: AtriumEvent[]): Map<string, string> {
   return personOf;
 }
 
+/** Signed-in computers. A profile can carry ["acct", attestation]: the relay
+ *  vouching that this computer belongs to an email. A later computer with
+ *  the same email becomes the same person as the first. */
+export function resolveAccounts(sorted: AtriumEvent[], personOf: Map<string, string>, relayKey: string | null): Map<string, string> {
+  const emails = new Map<string, string>();
+  const byEmail = new Map<string, string>();
+  if (!relayKey) return emails;
+  for (const e of sorted) {
+    if (e.kind !== "profile" || e.room !== WORKSPACE_ROOM) continue;
+    const raw = tag(e, "acct");
+    if (!raw) continue;
+    let att: unknown;
+    try {
+      att = JSON.parse(raw);
+    } catch {
+      continue;
+    }
+    if (!verifyAttestation(att, relayKey, e.pubkey)) continue;
+    const email = att.email;
+    const first = byEmail.get(email);
+    let person = personOf.get(e.pubkey) ?? e.pubkey;
+    if (first && first !== person && !personOf.has(e.pubkey)) {
+      personOf.set(e.pubkey, first);
+      person = first;
+    }
+    if (!first) byEmail.set(email, person);
+    if (!emails.has(person)) emails.set(person, email);
+  }
+  return emails;
+}
+
 /** `owner`: the workspace's owner when this computer knows it (from the
  *  invite, or pinned earlier); otherwise it's worked out from the history. */
-export function buildView(events: Iterable<AtriumEvent>, owner: string | null = null): WorkspaceView {
+export function buildView(events: Iterable<AtriumEvent>, owner: string | null = null, relayKey: string | null = null): WorkspaceView {
   const all = [...events].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
   const personOf = resolveLinks(all);
+  const emails = resolveAccounts(all, personOf, relayKey);
   const members = resolveMembers(all, personOf, owner ?? guessOwner(all, personOf));
   // A removed person's later events, and an unlinked computer's, don't count.
   const sorted = all.filter((e) => stillCounts(members, e, personOf.get(e.pubkey) ?? e.pubkey));
@@ -244,7 +279,7 @@ export function buildView(events: Iterable<AtriumEvent>, owner: string | null = 
     removedProfiles.push(profiles.get(p) ?? { pubkey: p, name: `Someone (${p.slice(0, 6)})` });
     profiles.delete(p);
   }
-  return { personOf, devices, members, removedProfiles, channels: channelList, profiles, rooms, now, latest };
+  return { personOf, devices, members, removedProfiles, emails, channels: channelList, profiles, rooms, now, latest };
 }
 
 /** The person a device belongs to. */

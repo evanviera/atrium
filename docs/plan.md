@@ -100,27 +100,43 @@ removing members, Snapback markup and Forme link previews. How each works:
 - **Locus** has no shareable board links yet. When Locus adds them
   (`locus://`), they get the same preview. Tracked in the roadmap.
 
-### Sign-in
+### Sign-in (email code, Evan's choice, Dec 15)
 
-Decision pending (asked Evan Dec 15): email code (recommended), Sign in with
-Google, or no accounts with admin approval. The recommended shape:
-
-- **The account service only vouches for emails.** A second Durable Object in
-  the same Worker (free plan) sends a 6-digit code and, once you type it,
-  signs a short statement: "this computer's key belongs to this email". It
-  never sees content or workspace keys.
-- **Invite by email.** An admin types a teammate's email. The teammate signs
-  in, sees the invite, and joins. Any teammate's computer that's online sees
-  the signed-in request, checks the email was invited and sends the
-  workspace key sealed to the new computer. Invite links with the key in them
-  go away.
-- **New or lost computers.** Sign in with the same email on a new computer
-  and it joins every workspace you're in as you, approved by any online
-  teammate's computer (or one of yours). This replaces link codes and
-  recovers from losing every computer, as long as someone else is in the
-  workspace.
-- **Email delivery** needs a sender: Resend's free tier (3,000 a month) with
-  three DNS records on forme.md, its API key saved as a Worker secret.
+- **The account service only vouches for emails.** A second Durable Object
+  in the same Worker (`relay/accounts.ts`, free plan) emails a 6-digit code
+  (10 minutes, 5 tries, 5 codes an hour) and, once it's typed, signs an
+  attestation: "this computer's key belongs to this email". Clients fetch
+  the service's public key from `/auth/key` and check every attestation
+  with it. It never sees messages or workspace keys.
+- **It also keeps each email's workspace list** (id, name, relay, owner):
+  the ones they made, joined or were invited to, so a new computer can find
+  them. The goals allowed this ("accounts hold membership only").
+- **Profiles carry the attestation** (`["acct", ...]`). Two computers with
+  the same email are one person, so signing in replaces link codes (which
+  still work).
+- **Invite by email.** An admin types an email: a signed `member` event
+  `["invite", email]`, plus a request that puts the workspace on that
+  email's list and emails them. They sign in, pick it and join.
+- **Joining.** The new computer asks in the workspace's lobby (a relay room
+  named from the workspace id). Any teammate's computer that's online
+  checks the request: the attestation is good, and the email was invited or
+  belongs to someone here who hasn't been removed. Then it sends the
+  workspace key sealed for that computer. If nobody's online, the new
+  computer keeps asking.
+- **Lost every computer?** Sign in on a new one: it joins as you once any
+  teammate's computer is online. A workspace with only you in it can't be
+  recovered this way (no one is left to send the key); its history is still
+  in the shared folder.
+- A forged invite on the server gets nobody in: teammates' computers check
+  the signed invite in the history. The lobby is only as private as the
+  workspace id, so a stranger who learned the id could answer a joiner with
+  a fake key; they'd only reach an empty room. Accepted for now.
+- **Invite links still work** for teams that don't want accounts; an admin
+  can reset them.
+- **Setup (once):** Resend account with forme.md verified (three DNS records
+  in Cloudflare), then on the Mac Studio: `wrangler secret put
+  RESEND_API_KEY`, `wrangler secret put ACCOUNT_SIGNING_KEY` (64 hex,
+  `openssl rand -hex 32`; keep it, changing it signs everyone out), deploy.
 
 ## Not now
 

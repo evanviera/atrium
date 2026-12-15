@@ -7,6 +7,7 @@ import type { Envelope } from "./envelope";
 import { dmKey, newWorkspaceKey, open, relayRoom, seal, signHello } from "./envelope.js";
 import type { KeyGrant } from "./keys";
 import { keyDraft, latestKeyEvent, openGrant } from "./keys.js";
+import { relayKeyOf } from "./account.js";
 import { AGENTS_MD, folderPath, FORMAT_VERSION, isHistoryFile, manifestText, parseManifest } from "./folder.js";
 import type { WorkspaceView } from "./state";
 import { buildView, personOf } from "./state.js";
@@ -42,6 +43,8 @@ export class Session {
   private stopped = false;
   private ready = false;
   private stopWatch: (() => void) | null = null;
+  /** The account service's key on this relay: checks who signed in as whom. */
+  relayKey: string | null = null;
 
   constructor(
     private backend: Backend,
@@ -74,7 +77,7 @@ export class Session {
     const fresh = events.filter((e) => !this.events.has(e.id));
     if (fresh.length === 0) return fresh;
     for (const e of fresh) this.events.set(e.id, e);
-    this.view = buildView(this.events.values(), this.config.owner ?? null);
+    this.view = buildView(this.events.values(), this.config.owner ?? null, this.relayKey);
     this.emit({ events: fresh, live });
     this.confirmLinks(fresh);
     if (fresh.some((e) => e.kind === "key" || e.kind === "member")) this.checkKey();
@@ -117,6 +120,12 @@ export class Session {
 
   async start(): Promise<void> {
     const { backend, config } = this;
+    void relayKeyOf(config.relay).then((k) => {
+      if (!k || k === this.relayKey || this.stopped) return;
+      this.relayKey = k;
+      this.view = buildView(this.events.values(), this.config.owner ?? null, k);
+      this.emit(null);
+    });
     const loaded: AtriumEvent[] = parseLines(await backend.readCache(config.id));
     if (config.folder) {
       void this.updateFolderFormat(config.folder);

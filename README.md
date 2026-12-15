@@ -18,11 +18,16 @@ See [docs/plan.md](docs/plan.md) for the design and [docs/roadmap.md](docs/roadm
 
 | Do | How |
 | --- | --- |
-| Start or join a workspace | First launch. To join, paste an invite link from a teammate (Settings > Copy link) |
+| Sign in | First launch > Sign in: your email, then the 6-digit code it gets |
+| Start or join a workspace | Start one, or sign in and pick one you were invited to. Invite links (Settings > Copy link) still work |
+| Invite someone | Settings > People > Invite by email (admins) |
+| Remove someone | Settings > People > Remove… (admins). Everyone moves to a new key; also unshare the folder |
+| Mark up an image | Open it > Mark up. Posts in the image's thread |
+| Limn cards | Paste a card link. Add your Limn folder in Settings to see the card live |
 | Send | Enter. Shift+Enter for a new line. `**bold**`, `_italic_`, `` `code` ``, ```` ``` ```` blocks, links |
 | Post images | Paste, drop on the message box, or +. They post large; click to see them full size |
 | Search | ⌘F. Every channel and your DMs, threads included |
-| Use another computer | Settings > Add another computer, then paste the code on the other computer. Both are you |
+| Use another computer | Sign in with the same email there and pick the workspace. (Or Settings > Add another computer for a link code) |
 | Mention someone | Type `@` and pick a name. They're notified (by default only DMs and mentions notify) |
 | Reply in a thread | Hover a message > ↩. Replies unfold in the channel, under the message |
 | React | Hover > ☺. Six reactions, no custom emoji |

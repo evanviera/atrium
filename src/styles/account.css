@@ -1,0 +1,48 @@
+/* Signing in, joining by invite, saved workspaces. */
+.sign-in {
+  display: grid;
+  gap: var(--ui-space-5);
+}
+
+.link-btn {
+  padding: 0;
+  color: var(--ui-text-muted);
+  font: inherit;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  color: var(--ui-text-strong);
+}
+
+.saved-workspaces {
+  display: grid;
+  gap: var(--ui-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.saved-workspaces li {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-4);
+  padding: var(--ui-space-4) var(--ui-space-5);
+  background: var(--ui-surface-1);
+  border: 1px solid var(--ui-border-soft);
+  border-radius: var(--ui-radius-sm);
+}
+
+.saved-workspaces li.chosen {
+  border-color: var(--ui-accent);
+}
+
+.saved-workspaces .ws-name {
+  flex: 1;
+  min-width: 0;
+  color: var(--ui-text-strong);
+  font-weight: var(--ui-weight-semibold);
+}

@@ -19,11 +19,12 @@
 
 Evan, Dec 15: build everything set aside after 0.1. Design in [plan.md](plan.md#milestone-2-02-people-pictures-and-forme-links).
 
-- [ ] Owner and admins; remove someone (and add them back); unlink one of your computers
-- [ ] New workspace key on removal, sealed to every remaining computer; Reset invite link
-- [ ] Snapback-style markup on any image, posted as a reply in its thread
-- [ ] Limn card previews (live with your Limn folder), Open in Limn; links open in the browser
-- [ ] Sign-in (method pending Evan's choice), invite by email, join and recover computers by signing in
+- [x] Owner and admins; remove someone (and add them back); unlink one of your computers
+- [x] New workspace key on removal, sealed to every remaining computer; Reset invite link
+- [x] Snapback-style markup on any image, posted as a reply in its thread
+- [x] Limn card previews (live with your Limn folder), Open in Limn; links open in the browser
+- [x] Sign-in with an email code, invite by email, join and recover computers by signing in
+- [ ] Resend set up for forme.md and the relay's two secrets set
 - [ ] Release 0.2.0 and deploy the relay
 
 ## Later
