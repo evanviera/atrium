@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Backend } from "../ipc";
-import type { NotifyLevel, WorkspaceConfig } from "../types";
+import type { WorkspaceConfig } from "../types";
 import type { AtriumEvent, Draft } from "../lib/events";
 import { isDm, tag, tagsOf } from "../lib/events.js";
 import { noticeText } from "../lib/pairing.js";
@@ -8,14 +8,16 @@ import type { RelayStatus } from "../lib/session";
 import { Session } from "../lib/session.js";
 import type { WorkspaceView } from "../lib/state";
 import { buildView, displayName, personOf } from "../lib/state.js";
-import type { ReadMarks } from "../lib/prefs";
+import type { Prefs, ReadMarks, Saved } from "../lib/prefs";
 import type { ImageRef } from "../lib/images";
-import { fullImageUrl, imagePath } from "../lib/images.js";
-import { loadReadMarks, saveReadMarks } from "../lib/prefs.js";
+import { fullImageUrl } from "../lib/images.js";
+import { isQuietNow, loadMuted, loadReadMarks, loadSaved, saveMuted, saveReadMarks, saveSaved } from "../lib/prefs.js";
 import type { KeyGrant } from "../lib/keys";
 
 export interface WorkspaceState {
   session: Session | null;
+  /** The workspace's id. */
+  id: string;
   /** You, as a person (your first computer's key; the same on every linked computer). */
   me: string;
   /** This computer's own key. */
@@ -26,12 +28,21 @@ export interface WorkspaceState {
   marks: ReadMarks;
   publish(draft: Draft): Promise<AtriumEvent | null>;
   /** Save an image's full file (shared folder, or cache) before posting it. */
-  saveImage(ref: ImageRef, bytes: Uint8Array): Promise<void>;
+  /** Save any posted file's bytes at its path (files/<hash>.<ext>). */
+  saveFile(path: string, bytes: Uint8Array): Promise<void>;
+  /** Open a posted file, or show it in Finder/Explorer. */
+  openFile(path: string, reveal?: boolean): Promise<void>;
   /** The full image, if it's on this computer yet. */
   imageUrl(ref: ImageRef): Promise<string | null>;
   markRead(room: string): void;
   markAllRead(): void;
   isUnread(room: string): boolean;
+  /** Channels you've muted (on this computer). */
+  muted: Set<string>;
+  toggleMute(room: string): void;
+  /** Messages saved for later (on this computer), newest first. */
+  saved: Saved[];
+  toggleSaved(room: string, id: string): void;
 }
 
 /** Opens a workspace session and keeps React state in step with it. */
@@ -39,7 +50,7 @@ export function useWorkspace(
   backend: Backend,
   config: WorkspaceConfig,
   secret: string,
-  notify: NotifyLevel,
+  prefs: Prefs,
   activeRoom: string | null,
   onSeq: (seq: number) => void,
   onLinkTokens: (tokens: string[]) => void,
@@ -50,8 +61,12 @@ export function useWorkspace(
   const [status, setStatus] = useState<RelayStatus>("connecting");
   const [loading, setLoading] = useState(true);
   const [marks, setMarks] = useState<ReadMarks>(() => loadReadMarks(config.id));
-  const notifyRef = useRef(notify);
-  notifyRef.current = notify;
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
+  const [muted, setMuted] = useState<Set<string>>(() => loadMuted(config.id));
+  const [saved, setSaved] = useState<Saved[]>(() => loadSaved(config.id));
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
   const activeRef = useRef(activeRoom);
   activeRef.current = activeRoom;
   const seqRef = useRef(onSeq);
@@ -77,6 +92,8 @@ export function useWorkspace(
     setSession(s);
     setLoading(true);
     setMarks(loadReadMarks(config.id));
+    setMuted(loadMuted(config.id));
+    setSaved(loadSaved(config.id));
     const off = s.subscribe((arrival) => {
       setView(s.view);
       setStatus(s.status);
@@ -98,13 +115,16 @@ export function useWorkspace(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backend, config.id, config.folder, config.key, config.relay, secret]);
 
-  /** Notifications are off by default except DMs and @mentions. */
+  /** Notifications are off by default except DMs and @mentions. Quiet hours,
+   *  Snooze and muted channels (unless you're @mentioned) hold them back. */
   function maybeNotify(e: AtriumEvent, s: Session) {
     if (e.kind !== "message" || personOf(s.view, e.pubkey) === s.person) return;
-    const level = notifyRef.current;
-    if (level === "none") return;
-    const forMe = isDm(e.room) || tagsOf(e, "p").includes(s.person);
-    if (level === "mentions" && !forMe) return;
+    const p = prefsRef.current;
+    if (p.notify === "none" || isQuietNow(p)) return;
+    const mentioned = tagsOf(e, "p").includes(s.person);
+    const forMe = isDm(e.room) || mentioned;
+    if (p.notify === "mentions" && !forMe) return;
+    if (mutedRef.current.has(e.room) && !mentioned) return;
     if (document.hasFocus() && activeRef.current === e.room) return;
     const who = displayName(s.view, personOf(s.view, e.pubkey));
     const where = isDm(e.room) ? who : `${who} in #${s.view.channels.find((c) => c.id === e.room)?.name ?? e.room}`;
@@ -115,7 +135,8 @@ export function useWorkspace(
 
   const publish = useCallback(async (draft: Draft) => (session ? session.publish(draft) : null), [session]);
 
-  const saveImage = useCallback((ref: ImageRef, bytes: Uint8Array) => backend.saveFile(config.id, config.folder, imagePath(ref), bytes), [backend, config.id, config.folder]);
+  const saveFile = useCallback((path: string, bytes: Uint8Array) => backend.saveFile(config.id, config.folder, path, bytes), [backend, config.id, config.folder]);
+  const openFile = useCallback((path: string, reveal = false) => backend.openFile(config.id, config.folder, path, reveal), [backend, config.id, config.folder]);
   const imageUrl = useCallback((ref: ImageRef) => fullImageUrl(backend, config.id, config.folder, ref), [backend, config.id, config.folder]);
 
   const markRead = useCallback(
@@ -143,9 +164,20 @@ export function useWorkspace(
   const isUnread = useCallback(
     (room: string) => {
       const l = view.latest.get(room);
-      return !!l && l.author !== me && l.at > (marks[room] ?? 0);
+      return !!l && !muted.has(room) && l.author !== me && l.at > (marks[room] ?? 0);
     },
-    [view, marks, me]
+    [view, marks, me, muted]
+  );
+
+  const toggleMute = useCallback(
+    (room: string) =>
+      setMuted((cur) => {
+        const next = new Set(cur);
+        if (!next.delete(room)) next.add(room);
+        saveMuted(config.id, next);
+        return next;
+      }),
+    [config.id]
   );
 
   // The room you're looking at is read as new messages arrive.
@@ -153,5 +185,19 @@ export function useWorkspace(
     if (activeRoom && document.hasFocus()) markRead(activeRoom);
   }, [activeRoom, view, markRead]);
 
-  return useMemo(() => ({ session, me, device, view, status, loading, marks, publish, saveImage, imageUrl, markRead, markAllRead, isUnread }), [session, me, device, view, status, loading, marks, publish, saveImage, imageUrl, markRead, markAllRead, isUnread]);
+  const toggleSaved = useCallback(
+    (room: string, msg: string) =>
+      setSaved((cur) => {
+        const next = cur.some((x) => x.id === msg) ? cur.filter((x) => x.id !== msg) : [{ id: msg, room, at: Date.now() }, ...cur].slice(0, 500);
+        saveSaved(config.id, next);
+        return next;
+      }),
+    [config.id]
+  );
+
+  const id = config.id;
+  return useMemo(
+    () => ({ session, id, me, device, view, status, loading, marks, publish, saveFile, openFile, imageUrl, markRead, markAllRead, isUnread, muted, toggleMute, saved, toggleSaved }),
+    [session, id, me, device, view, status, loading, marks, publish, saveFile, openFile, imageUrl, markRead, markAllRead, isUnread, muted, toggleMute, saved, toggleSaved]
+  );
 }

@@ -44,9 +44,15 @@ test("images post large, save to the shared folder, and reach teammates", async 
   await ann.getByLabel("Message #general").press("Enter");
 
   await expect(ann.locator(".picture img")).toBeVisible();
-  // The full file is in the folder under its hash.
-  const files = await ann.evaluate(() => Object.keys(localStorage).filter((k) => k.includes("\u0000files/")).length);
-  expect(files).toBe(1);
+  // The full file is in the folder's Images/<month>/, named by day and who posted it.
+  const files = await ann.evaluate(() => Object.keys(localStorage).filter((k) => /\u0000Images\/\d{4}-\d{2}\/\d{4}-\d{2}-\d{2} Ann [0-9a-f]{12}\.(webp|jpg|png)$/.test(k)));
+  expect(files).toHaveLength(1);
+  // Ann owns the workspace, so her computer writes today's readable page and the README.
+  await expect.poll(() => ann.evaluate(() => Object.keys(localStorage).filter((k) => /\u0000(README\.md|Chat\/general\/\d{4}\/\d{4}-\d{2}-\d{2}\.md)$/.test(k)).length), { timeout: 10_000 }).toBe(2);
+  const pageText = await ann.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => /\u0000Chat\/general\//.test(k))!));
+  expect(pageText).toContain("**Ann**");
+  expect(pageText).toContain("New icon");
+  expect(pageText).toContain("*Picture:");
   // Bo has no folder: he sees the preview that came with the message.
   const img = bo.locator(".picture img");
   await expect(img).toBeVisible();

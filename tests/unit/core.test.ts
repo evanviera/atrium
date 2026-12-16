@@ -51,7 +51,8 @@ describe("view", () => {
     expect(msgs[0].text).toBe("hello all");
     expect(msgs[0].edited).toBe(true);
     expect(msgs[0].replies.map((r) => r.text)).toEqual(["hey"]);
-    expect(msgs[0].reactions).toEqual([{ emoji: "❤️", by: [ANN] }]);
+    // Any emoji counts since 0.4 (the quick six come first).
+    expect(msgs[0].reactions).toEqual([{ emoji: "❤️", by: [ANN] }, { emoji: "🦄", by: [ANN] }]);
   });
 
   it("caps the number of channels", () => {
@@ -69,7 +70,7 @@ describe("view", () => {
 describe("folder", () => {
   it("puts channel events in per-device day files and keeps DMs out", () => {
     const e = signEvent({ kind: "message", room: "design", content: "x", at: Date.UTC(2026, 11, 11, 23) }, ann);
-    expect(folderPath(e)).toBe(`channels/design/2026-12-11.${ANN.slice(0, 12)}.jsonl`);
+    expect(folderPath(e)).toBe(`atrium-data/channels/design/2026-12-11.${ANN.slice(0, 12)}.jsonl`);
     expect(isHistoryFile(folderPath(e)!)).toBe(true);
     expect(folderPath(signEvent({ kind: "message", room: dmRoom(ANN, BO), content: "x" }, ann))).toBeNull();
     expect(isHistoryFile("../etc/passwd")).toBe(false);

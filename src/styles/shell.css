@@ -136,6 +136,10 @@
   font-weight: var(--ui-weight-semibold);
 }
 
+.nav-item.muted:not(.active) .nav-label {
+  opacity: 0.55;
+}
+
 .nav-glyph {
   width: 16px;
   color: var(--chrome-muted);
@@ -199,6 +203,11 @@
   font-weight: var(--ui-weight-semibold);
   background: var(--ui-avatar-bg);
   border-radius: var(--ui-radius-pill);
+}
+
+img.avatar {
+  object-fit: cover;
+  background: var(--ui-surface-2);
 }
 
 .avatar.small {

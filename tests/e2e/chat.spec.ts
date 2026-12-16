@@ -104,8 +104,8 @@ test("channels are capped, history lands in the shared folder, catch up lists wh
 
   const files = await ann.evaluate(() => Object.keys(localStorage).filter((k) => k.includes("file:")).map((k) => k.split("\u0000")[1]));
   expect(files).toEqual(expect.arrayContaining(["atrium.json", "AGENTS.md"]));
-  expect(files.some((f) => /^channels\/design-reviews\/\d{4}-\d{2}-\d{2}\.[0-9a-f]{12}\.jsonl$/.test(f))).toBe(true);
-  expect(files.some((f) => /^workspace\/[0-9a-f]{12}\.jsonl$/.test(f))).toBe(true);
+  expect(files.some((f) => /^atrium-data\/channels\/design-reviews\/\d{4}-\d{2}-\d{2}\.[0-9a-f]{12}\.jsonl$/.test(f))).toBe(true);
+  expect(files.some((f) => /^atrium-data\/workspace\/[0-9a-f]{12}\.jsonl$/.test(f))).toBe(true);
 
   const bo = await person(browser);
   await join(bo, await inviteFrom(ann), "Bo");

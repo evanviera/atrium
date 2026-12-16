@@ -1,19 +1,23 @@
 import type { AtriumEvent } from "./events";
 import { deviceId, isDm, WORKSPACE_ROOM } from "./events.js";
 
-// The shared Drive or Dropbox folder is the team's long-term record. Each
-// device writes only its own files, so two people writing at once never touch
-// the same file and the sync app never makes a conflicted copy:
+// The shared Drive or Dropbox folder is the team's long-term record. People
+// browse the top (README.md, Chat/, Images/, Files/: see layout.ts and
+// pages.ts); the signed record lives in atrium-data/. Each device writes only
+// its own record files, so two people writing at once never touch the same
+// file and the sync app never makes a conflicted copy:
 //
 //   atrium.json                                  workspace id, name, relay
 //   AGENTS.md                                    the format, for AI agents
-//   workspace/<device>.jsonl                     channels and names
-//   channels/<channel>/<YYYY-MM-DD>.<device>.jsonl  one line per event
-//   files/<sha256>.<ext>                         images, named by content
+//   atrium-data/workspace/<device>.jsonl         channels and names
+//   atrium-data/channels/<channel>/<YYYY-MM-DD>.<device>.jsonl  one line per event
+//   atrium-data/files/<sha256>.<ext>             images from before 0.4
 //
-// DMs never go in the shared folder: they stay on the two people's devices.
+// Folders from before 0.4 kept workspace/, channels/ and files/ at the top;
+// each computer moves its own files into atrium-data/ when it updates, and
+// both places are read meanwhile. DMs never go in the shared folder.
 
-export const FORMAT_VERSION = 3;
+export const FORMAT_VERSION = 4;
 
 export interface FolderManifest {
   format: number;
@@ -33,14 +37,14 @@ export function day(at: number): string {
 export function folderPath(e: AtriumEvent): string | null {
   if (isDm(e.room)) return null;
   const dev = deviceId(e.pubkey);
-  if (e.room === WORKSPACE_ROOM) return `workspace/${dev}.jsonl`;
+  if (e.room === WORKSPACE_ROOM) return `atrium-data/workspace/${dev}.jsonl`;
   if (!/^[a-z0-9-]{1,40}$/.test(e.room)) return null;
-  return `channels/${e.room}/${day(e.at)}.${dev}.jsonl`;
+  return `atrium-data/channels/${e.room}/${day(e.at)}.${dev}.jsonl`;
 }
 
 /** True for files Atrium reads history from. */
 export function isHistoryFile(path: string): boolean {
-  return /^(workspace\/[0-9a-f]{12}\.jsonl|channels\/[a-z0-9-]{1,40}\/\d{4}-\d{2}-\d{2}\.[0-9a-f]{12}\.jsonl)$/.test(path);
+  return /^(atrium-data\/)?(workspace\/[0-9a-f]{12}\.jsonl|channels\/[a-z0-9-]{1,40}\/\d{4}-\d{2}-\d{2}\.[0-9a-f]{12}\.jsonl)$/.test(path);
 }
 
 export function manifestText(m: Omit<FolderManifest, "format" | "app">): string {
@@ -63,21 +67,30 @@ export const AGENTS_MD = `# Atrium workspace
 
 <!-- Written by Atrium. Atrium rewrites this file when the format changes. -->
 
-This folder holds the history of an Atrium team chat workspace as plain JSON
-Lines. You may read everything here. Do not edit or delete these files: every
+This folder holds the history of an Atrium team chat workspace. You may read
+everything here. Do not edit or delete anything in \`atrium-data/\`: every
 line is signed, so an edited line is ignored by Atrium and breaks the record.
 
 ## Layout
 
+- \`README.md\`, \`Chat/<channel-id>/<YYYY>/<YYYY-MM-DD>.md\`: readable pages,
+  one per channel per day, written by one computer from the record. Handy for
+  reading; the record below is the truth.
+- \`Images/<YYYY-MM>/<YYYY-MM-DD> <who> <hash12>.<ext>\` and
+  \`Files/<YYYY-MM>/<YYYY-MM-DD> <file name> <hash12>.<ext>\`: everything
+  posted in channels. \`<hash12>\` is the first 12 hex digits of the sha256 of
+  the file's bytes; find a posted file by it (people may rename the rest).
 - \`atrium.json\`: workspace id, name and relay address.
-- \`workspace/<device>.jsonl\`: channel and profile events.
-- \`channels/<channel-id>/<YYYY-MM-DD>.<device>.jsonl\`: everything said in a
-  channel on that day (UTC), one file per device that wrote that day.
-- \`files/<sha256>.<ext>\`: images posted in channels, named by the sha256 of
-  their bytes.
+- \`atrium-data/workspace/<device>.jsonl\`: channel, profile and team emoji events.
+- \`atrium-data/channels/<channel-id>/<YYYY-MM-DD>.<device>.jsonl\`: everything
+  said in a channel on that day (UTC), one file per device that wrote that day.
+- \`atrium-data/files/<sha256>.<ext>\`: images posted before Atrium 0.4.
 
-To read a channel, read every \`channels/<id>/*.jsonl\` file, put the lines
-together and sort them by \`at\`. Direct messages are not stored here.
+Folders from before Atrium 0.4 kept \`workspace/\`, \`channels/\` and \`files/\`
+at the top; a computer that hasn't updated yet may still write there, so read
+both places. To read a channel, read every \`channels/<id>/*.jsonl\` file in
+both, put the lines together, drop repeated ids and sort them by \`at\`.
+Direct messages are not stored here.
 
 ## Event format
 
@@ -98,15 +111,16 @@ Kinds:
 
 | kind | meaning | tags |
 | --- | --- | --- |
-| \`message\` | a message; \`content\` is the text (may be empty when it posts images) | \`["reply", id]\` if it answers a message (a thread), \`["p", person]\` per @mention, \`["img", sha256, ext, width, height, preview data URL]\` per image (the file is \`files/<sha256>.<ext>\`), \`["markup", sha256, JSON]\` for a drawing over that image (see Markup), \`["via", "limn"]\` when Limn on the author's computer posted it for them (see Limn updates) |
+| \`message\` | a message; \`content\` is the text (may be empty when it posts images) | \`["reply", id]\` if it answers a message (a thread), \`["p", person]\` per @mention, \`["img", sha256, ext, width, height, preview data URL]\` per image, \`["file", sha256, ext, size, name]\` per other file (see Layout for where both are), \`["markup", sha256, JSON]\` for a drawing over that image (see Markup), \`["via", "limn"]\` when Limn on the author's computer posted it for them (see Limn updates) |
 | \`edit\` | new text for a message by the same author | \`["e", id]\` |
 | \`delete\` | the same author removed a message; treat it as gone | \`["e", id]\` |
-| \`react\` | \`content\` is one emoji | \`["e", id]\`, \`["off","1"]\` when taken back |
+| \`react\` | \`content\` is one emoji, or \`:name:\` for a team emoji | \`["e", id]\`, \`["off","1"]\` when taken back |
 | \`now\` | the channel's "now" line: what the team is working on | |
 | \`channel\` | created or changed a channel (room \`workspace\`); \`content\` is its purpose | \`["c", id]\`, \`["name", name]\`, \`["archived","1"]\` |
-| \`profile\` | a person's display name (room \`workspace\`) | \`["acct", attestation JSON]\` when signed in: the account service's signature that this key belongs to an email; \`["limn", vault id, member id]\` per Limn workspace where this person is that member |
+| \`profile\` | a person's display name (room \`workspace\`) | \`["pic", data URL]\` their picture (\`""\` removes it; no tag keeps the last one), \`["acct", attestation JSON]\` when signed in: the account service's signature that this key belongs to an email; \`["limn", vault id, member id]\` per Limn workspace where this person is that member |
 | \`link\` | links another computer to a person (room \`workspace\`) | \`["as", person]\` from the new computer, \`["add", device]\` from one already linked |
 | \`member\` | who runs the workspace and who has left it (room \`workspace\`) | \`["admin", person, "1"/"0"]\` (owner only), \`["remove", person]\`, \`["restore", person]\` (admins), \`["unlink", device]\`, \`["invite", email]\`, \`["uninvite", email]\` (admins) |
+| \`emoji\` | a team emoji (room \`workspace\`; owner and admins only, at most 50) | \`["name", name]\`, \`["pic", data URL]\`, \`["off","1"]\` removes it |
 | \`key\` | a new workspace key, sealed separately for each computer (room \`workspace\`). Not readable here; ignore it | \`["epoch", n]\` |
 
 People and computers: each computer has its own key. A person is the key of

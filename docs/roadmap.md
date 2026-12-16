@@ -27,7 +27,18 @@ Evan, Dec 15: build everything set aside after 0.1. Design in [plan.md](plan.md#
 - [x] Resend set up for forme.md and the relay's two secrets set (relay deployed Dec 15, version aeeedc21)
 - [x] Release 0.2.0 (relay already deployed)
 
+## Milestone 3: everyday comfort and a readable folder (0.4)
+
+Evan, Dec 16. Design in [plan.md](plan.md#milestone-3-04-everyday-comfort-and-a-readable-folder).
+
+- [x] Drafts, new-since line, ⌘K, message links, mute, quiet hours and snooze, saved, any file, search filters, lists, channel descriptions
+- [x] Profile pictures
+- [x] Any emoji in reactions and messages; team emoji (admins add, cap 50)
+- [x] Readable shared folder: Chat day pages, Images/ and Files/ by month, README, record in atrium-data/
+- [ ] forme.md page for message links (forme-website)
+- [ ] Release 0.4.0 together with Locus 0.6.0
+
 ## Later
 
-- [ ] Locus board previews, once Locus has shareable board links
+- [x] Locus board previews (needs Locus 0.6 board links)
 - [x] Replace Limn's Slack integration with Atrium: Limn card updates post through your own Atrium (Forme pairing, docs/forme-pairing.md); needs the matching Limn release

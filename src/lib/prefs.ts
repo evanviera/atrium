@@ -10,9 +10,29 @@ export interface Prefs {
   notify: NotifyLevel;
   /** Limn workspace folders on this computer, for live card previews. */
   limnFolders: string[];
+  /** Quiet hours: no notifications between these local times ("HH:MM"). */
+  quietHours: { on: boolean; from: string; to: string };
+  /** No notifications until this time (ms), from Snooze. */
+  snoozeUntil: number;
 }
 
-const DEFAULTS: Prefs = { theme: "dark", quiet: false, notify: "mentions", limnFolders: [] };
+const DEFAULTS: Prefs = { theme: "dark", quiet: false, notify: "mentions", limnFolders: [], quietHours: { on: false, from: "19:00", to: "08:00" }, snoozeUntil: 0 };
+
+function minutes(hhmm: string): number {
+  const [h, m] = hhmm.split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
+
+/** True when notifications should stay quiet right now (snoozed, or inside quiet hours). */
+export function isQuietNow(p: Pick<Prefs, "quietHours" | "snoozeUntil">, now = new Date()): boolean {
+  if (p.snoozeUntil > now.getTime()) return true;
+  if (!p.quietHours.on) return false;
+  const t = now.getHours() * 60 + now.getMinutes();
+  const from = minutes(p.quietHours.from);
+  const to = minutes(p.quietHours.to);
+  if (from === to) return false;
+  return from < to ? t >= from && t < to : t >= from || t < to;
+}
 
 export function loadPrefs(): Prefs {
   try {
@@ -59,4 +79,51 @@ export function loadOpenThreads(): Set<string> {
 
 export function saveOpenThreads(ids: Set<string>) {
   sessionStorage.setItem(`${P}threads`, JSON.stringify([...ids]));
+}
+
+/** Channels you've muted in a workspace: no dot, no notification unless you're @mentioned. */
+export function loadMuted(workspace: string): Set<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(`${P}muted:${workspace}`) ?? "[]"));
+  } catch {
+    return new Set();
+  }
+}
+
+export function saveMuted(workspace: string, rooms: Set<string>) {
+  localStorage.setItem(`${P}muted:${workspace}`, JSON.stringify([...rooms]));
+}
+
+/** Unsent text, per room and thread, kept on this computer. */
+export function draftKey(workspace: string, room: string, thread?: string): string {
+  return `${P}draft:${workspace}:${room}${thread ? `:${thread}` : ""}`;
+}
+
+export function loadDraft(key: string): string {
+  return localStorage.getItem(key) ?? "";
+}
+
+export function saveDraft(key: string, text: string) {
+  if (text.trim()) localStorage.setItem(key, text);
+  else localStorage.removeItem(key);
+}
+
+/** Messages you saved for later in a workspace, newest first. */
+export interface Saved {
+  id: string;
+  room: string;
+  at: number;
+}
+
+export function loadSaved(workspace: string): Saved[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(`${P}saved:${workspace}`) ?? "[]");
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveSaved(workspace: string, list: Saved[]) {
+  localStorage.setItem(`${P}saved:${workspace}`, JSON.stringify(list));
 }

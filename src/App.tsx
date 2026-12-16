@@ -7,6 +7,8 @@ import { applyPrefs, loadPrefs, savePrefs } from "./lib/prefs.js";
 import { Welcome } from "./components/Welcome.js";
 import { WorkspaceScreen } from "./components/WorkspaceScreen.js";
 import { UpdateBar } from "./components/UpdateBar.js";
+import type { MessageLink } from "./lib/messageLinks";
+import { parseMessageLink } from "./lib/messageLinks.js";
 
 export default function App() {
   const [backend, setBackend] = useState<Backend | null>(null);
@@ -15,8 +17,25 @@ export default function App() {
   const [prefs, setPrefsState] = useState<Prefs>(loadPrefs);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** A message link to open (clicked in Atrium, or opened from outside). */
+  const [jump, setJump] = useState<(MessageLink & { n: number }) | null>(null);
 
   useEffect(() => applyPrefs(prefs), [prefs]);
+
+  // A link to a message in a workspace on this computer opens it here.
+  const openMessage = useCallback((url: string): boolean => {
+    const link = parseMessageLink(url);
+    if (!link) return false;
+    setConfig((c) => {
+      if (!c || !c.workspaces.some((w) => w.id === link.workspace)) return c;
+      setJump({ ...link, n: Date.now() });
+      if (c.current === link.workspace) return c;
+      const next = { ...c, current: link.workspace };
+      void backend?.saveConfig(next);
+      return next;
+    });
+    return true;
+  }, [backend]);
 
   // Links in messages open in the browser (or the Forme app they belong to), never in Atrium's window.
   useEffect(() => {
@@ -25,11 +44,17 @@ export default function App() {
       const a = (e.target as HTMLElement | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
       if (!a) return;
       e.preventDefault();
-      void backend.openLink(a.getAttribute("href")!);
+      const href = a.getAttribute("href")!;
+      if (!openMessage(href)) void backend.openLink(href);
     };
     document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
-  }, [backend]);
+    const off = backend.on("open-link", (url) => void openMessage(url));
+    void backend.takeLink().then((url) => url && openMessage(url));
+    return () => {
+      document.removeEventListener("click", onClick);
+      off();
+    };
+  }, [backend, openMessage]);
 
   useEffect(() => {
     void (async () => {
@@ -96,6 +121,7 @@ export default function App() {
           workspaces={config.workspaces}
           prefs={prefs}
           setPrefs={setPrefs}
+          jump={jump?.workspace === current.id ? jump : null}
           onSwitch={(id) => save({ ...config, current: id })}
           onAddWorkspace={() => setAdding(true)}
           onUpdate={(patch) => updateWorkspace(current.id, patch)}

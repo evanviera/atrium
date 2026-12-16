@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { WorkspaceState } from "./useWorkspace";
-import { search } from "../lib/search.js";
+import { isEmpty, parseQuery, search } from "../lib/search.js";
 import { displayName } from "../lib/state.js";
 import { dmPeer } from "../lib/events.js";
 import { dayLabel, clock } from "../lib/time.js";
@@ -16,18 +16,33 @@ function highlight(text: string, words: string[]) {
 export function SearchView({ ws, onOpen }: { ws: WorkspaceState; onOpen(room: string, messageId: string, threadOf?: string): void }) {
   const { view, me } = ws;
   const [q, setQ] = useState("");
-  const hits = useMemo(() => search(view, me, q), [view, me, q]);
-  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const parsed = useMemo(() => parseQuery(q), [q]);
+  const hits = useMemo(() => search(view, me, parsed), [view, me, parsed]);
+  const words = parsed.words;
+  const add = (f: string) => setQ((cur) => `${cur.trim()} ${f}`.trimStart());
   const where = (room: string) => view.channels.find((c) => c.id === room)?.name ?? null;
 
   return (
     <section className="room search-view">
       <header className="room-head">
-        <input className="search-input" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search messages and names" aria-label="Search" />
+        <div className="search-box">
+          <input className="search-input" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search messages, names and files" aria-label="Search" />
+          <div className="search-filters" aria-label="Filters">
+            {["from:", "in:#", "has:image", "has:file", "has:link", "after:", "before:"].map((f) => (
+              <button key={f} className="btn ghost small" onClick={() => add(f.endsWith(":") || f.endsWith("#") ? f : `${f} `)}>
+                {f}
+              </button>
+            ))}
+          </div>
+        </div>
       </header>
       <div className="messages">
-        {q && hits.length === 0 && <p className="empty">Nothing matches “{q}”.</p>}
-        {!q && <p className="empty">Search every channel and your direct messages, threads included.</p>}
+        {!isEmpty(parsed) && hits.length === 0 && <p className="empty">Nothing matches “{q.trim()}”.</p>}
+        {isEmpty(parsed) && (
+          <p className="empty">
+            Search every channel and your direct messages, threads included. Narrow it with from:Name, in:#channel, has:image, has:file, has:link, after:2026-12-01 and before:2026-12-31.
+          </p>
+        )}
         {hits.map(({ message: m, room }) => {
           const ch = where(room);
           return (
@@ -41,7 +56,7 @@ export function SearchView({ ws, onOpen }: { ws: WorkspaceState; onOpen(room: st
                     {m.replyTo ? ", in a thread" : ""} · {dayLabel(m.at)} {clock(m.at)}
                   </span>
                 </span>
-                <span className="message-text">{m.text ? highlight(m.text, words) : <span className="muted">Image</span>}</span>
+                <span className="message-text">{m.text ? highlight(m.text, words) : <span className="muted">{m.files.length ? m.files.map((f) => f.name).join(", ") : "Image"}</span>}</span>
               </span>
             </button>
           );

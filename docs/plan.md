@@ -97,8 +97,14 @@ removing members, Snapback markup and Forme link previews. How each works:
   state, read from `cards/<id>.md` and refreshed as it changes. Without it,
   the preview is just the card link and the Open button.
 - Links of any kind now open in the browser (or the app they belong to).
-- **Locus** has no shareable board links yet. When Locus adds them
-  (`locus://`), they get the same preview. Tracked in the roadmap.
+- **Locus** (0.6+): "Copy link" on a folder or the board gives
+  `https://forme.md/open/locus/board/<id>?folder=<path>` (or `locus://…`).
+  Only the board's id and the folder path travel. If Locus on this computer
+  lists that board in its pairing card (and the board's `.locus/id.json`
+  agrees), the preview shows the board or folder name, how many images it
+  holds and up to four of the small shared previews Locus already keeps in
+  `.locus/thumbs/`. Atrium never opens the images themselves, so nothing
+  online-only gets downloaded. Code: `src-tauri/src/locus.rs`.
 
 ### Sign-in (email code, Evan's choice, Dec 15)
 
@@ -138,6 +144,34 @@ removing members, Snapback markup and Forme link previews. How each works:
   RESEND_API_KEY`, `wrangler secret put ACCOUNT_SIGNING_KEY` (64 hex,
   `openssl rand -hex 32`; keep it, changing it signs everyone out), deploy.
 
+## Milestone 3 (0.4): everyday comfort and a readable folder
+
+Evan, Dec 16, picked every item from the "Atrium: what's next" doc and added
+profile pictures and fuller emoji.
+
+- **Comfort:** drafts that stay per room, a "new since you left" line and
+  jump, ⌘K quick switcher, message links (`https://forme.md/open/atrium/message/<ws>/<id>?room=…`,
+  opened through `atrium://`), mute a channel, quiet hours and snooze,
+  saved messages (⌘⇧S), any file up to 100 MB (`["file", sha256, ext, size, name]`;
+  documents open in their app, anything that could run is only shown in
+  Finder or Explorer), search filters (`from:` `in:` `has:image|file|link`
+  `after:` `before:` `on:`), `- ` and `1. ` lists, channel descriptions. All
+  personal state stays in localStorage.
+- **Profile pictures:** `["pic", data URL]` on the profile event (a 96 px
+  square, at most 40,000 characters, so it rides in the signed event).
+- **Emoji:** any Unicode emoji in reactions and messages (picker with search;
+  `:` autocomplete), plus team emoji: kind `emoji`, owner and admins only,
+  at most 50, the picture inside the event, used as `:name:`.
+- **Readable folder (on by default):** README.md, `Chat/<channel>/<YYYY>/<YYYY-MM-DD>.md`
+  day pages, `Images/<YYYY-MM>/` and `Files/<YYYY-MM>/` named
+  `<date> <who or file name> <hash12>.<ext>`, and the signed record moved to
+  a visible `atrium-data/` (hidden dot-folders sync unreliably on some
+  Drive and Dropbox setups). One computer writes the pages: the owner's
+  most recently active one, or the most recently active admin's after the
+  owner has been away a day (`src/lib/pages.ts`). Each computer moves its
+  own old history into `atrium-data/` when it updates; both places are read
+  meanwhile. FORMAT_VERSION 4.
+
 ## Not now
 
-No calls or huddles, no bots or third-party integrations (Forme apps on your computer may post through your own Atrium, as you; see docs/forme-pairing.md), no workflow builder, no AI summaries, no public or cross-company channels, no custom emoji.
+No calls or huddles, no bots or third-party integrations (Forme apps on your computer may post through your own Atrium, as you; see docs/forme-pairing.md), no workflow builder, no AI summaries, no public or cross-company channels. (Custom emoji were on this list until Dec 16: Evan chose full emoji plus up to 50 team emoji that only the owner and admins add.)

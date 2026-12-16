@@ -1,4 +1,5 @@
 import type { AppConfig } from "./types";
+import type { LocusBoard } from "./lib/formeLinks";
 import { mockBackend } from "./lib/mockBackend.js";
 
 /** Everything the UI needs from the native side. The browser build (used by
@@ -29,11 +30,20 @@ export interface Backend {
   watchFolder(folder: string | null): Promise<void>;
   notify(title: string, body: string): Promise<void>;
   revealFolder(folder: string): Promise<void>;
+  /** Open a posted file in its app, or show it in Finder/Explorer (always, for anything that could run). */
+  openFile(workspace: string, folder: string | null, path: string, reveal: boolean): Promise<void>;
   /** Open a link in the browser, or in the Forme app it belongs to (limn://). */
   openLink(url: string): Promise<void>;
-  on(event: "folder-changed" | "menu", handler: (payload: string) => void): () => void;
+  /** "open-link": an atrium:// link opened from outside while Atrium runs. */
+  on(event: "folder-changed" | "menu" | "open-link", handler: (payload: string) => void): () => void;
+  /** Move this computer's history from an older folder layout into atrium-data/. */
+  migrateFolder(folder: string): Promise<number>;
+  /** The atrium:// link Atrium was started with, once. */
+  takeLink(): Promise<string | null>;
   /** Forme pairing (src/lib/pairing.ts): another Forme app's card on this computer. */
   pairingCard(app: string): Promise<string | null>;
+  /** A Locus board link's preview, if Locus has that board on this computer. */
+  locusBoard(id: string, folder: string): Promise<LocusBoard | null>;
   /** Write Atrium's own card. */
   writePairingCard(text: string): Promise<void>;
   /** Notes other Forme apps left for Atrium, oldest first. */
@@ -69,20 +79,24 @@ async function tauriBackend(): Promise<Backend> {
       return buf.byteLength ? new Uint8Array(buf) : null;
     },
     revealFolder: (folder) => invoke("reveal_folder", { folder }),
+    openFile: (workspace, folder, path, reveal) => invoke("open_file", { workspace, folder, path, reveal }),
     openLink: (url) => invoke("open_link", { url }),
     async notify(title, body) {
       const n = await import("@tauri-apps/plugin-notification");
       notifyReady ??= (async () => (await n.isPermissionGranted()) || (await n.requestPermission()) === "granted")();
       if (await notifyReady) n.sendNotification({ title, body });
     },
+    takeLink: () => invoke("take_link"),
+    migrateFolder: (folder) => invoke("migrate_folder", { folder }),
     pairingCard: (app) => invoke("pairing_card", { app }),
+    locusBoard: (id, folder) => invoke("locus_board", { id, folder }),
     writePairingCard: (text) => invoke("write_pairing_card", { text }),
     pairingNotes: async () => (await invoke<{ path: string; text: string }[]>("pairing_notes")).map((f) => ({ name: f.path, text: f.text })),
     pairingNoteDone: (name) => invoke("pairing_note_done", { name }),
     on(event, handler) {
       let stop: (() => void) | null = null;
       let dead = false;
-      void listen<string>(event === "menu" ? "menu" : "folder:changed", (e) => handler(e.payload)).then((u) => (dead ? u() : (stop = u)));
+      void listen<string>(event === "folder-changed" ? "folder:changed" : event, (e) => handler(e.payload)).then((u) => (dead ? u() : (stop = u)));
       return () => {
         dead = true;
         stop?.();

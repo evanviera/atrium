@@ -7,6 +7,9 @@ import { ago, clock } from "../lib/time.js";
 import { Avatar } from "./Avatar.js";
 import { Composer } from "./Composer.js";
 import { MessageImages } from "./MessageImages.js";
+import { MessageFiles } from "./MessageFiles.js";
+import { Emoji } from "./Emoji.js";
+import { EmojiPicker } from "./EmojiPicker.js";
 import type { FormeLinkTools } from "./LinkPreviews";
 import { LinkPreviews } from "./LinkPreviews.js";
 import type { ImageRef } from "../lib/images";
@@ -30,6 +33,12 @@ interface Props {
   onReact(m: Message, emoji: string): void;
   onMarkup?(m: Message, img: ImageRef, src: string, marks: Mark[]): void;
   linkTools?: FormeLinkTools;
+  /** Unsent reply text is kept under this key. */
+  replyDraft?: string;
+  saved?: { id: string }[];
+  onSave?(m: Message): void;
+  onCopyLink?(m: Message): void;
+  onOpenFile?(path: string, reveal?: boolean): void;
 }
 
 export function MessageItem(props: Props) {
@@ -37,8 +46,10 @@ export function MessageItem(props: Props) {
   // An update Limn posted for someone always shows who, never folded into their last message.
   const grouped = props.grouped && !m.via;
   const text = m.via === "limn" ? noticeText(m.text) : m.text;
-  const [picker, setPicker] = useState(false);
+  const [picker, setPicker] = useState<false | "quick" | "all">(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const isSaved = !!props.saved?.some((x) => x.id === m.id);
   const name = displayName(view, m.author);
   const mine = m.author === me;
   const isReply = !!m.replyTo;
@@ -69,6 +80,7 @@ export function MessageItem(props: Props) {
               </div>
             )}
             {props.linkTools && m.text && <LinkPreviews text={m.text} tools={props.linkTools} />}
+            {m.files.length > 0 && props.onOpenFile && <MessageFiles files={m.files} onOpen={props.onOpenFile} />}
             {m.images.length > 0 && <MessageImages images={m.images} markup={m.markup} imageUrl={imageUrl} onMarkup={props.onMarkup && ((img, src, marks) => props.onMarkup!(m, img, src, marks))} />}
           </>
         )}
@@ -82,7 +94,7 @@ export function MessageItem(props: Props) {
                 title={r.by.map((p) => displayName(view, p)).join(", ")}
                 aria-pressed={r.by.includes(me)}
               >
-                <span>{r.emoji}</span>
+                <Emoji e={r.emoji} />
                 <span className="reaction-count">{r.by.length}</span>
               </button>
             ))}
@@ -101,18 +113,37 @@ export function MessageItem(props: Props) {
                 <MessageItem key={r.id} {...props} m={r} grouped={false} threadOpen={false} onToggleThread={undefined} onReply={undefined} />
               )
             )}
-            {onReply && <Composer people={people} placeholder="Reply…" autoFocus={live.length === 0} onSend={onReply} images compact />}
+            {onReply && <Composer people={people} placeholder="Reply…" autoFocus={live.length === 0} onSend={onReply} images compact draft={props.replyDraft} />}
           </div>
         )}
       </div>
       {!m.deleted && editing !== m.id && (
         <div className="message-actions" role="toolbar" aria-label="Message actions">
-          <button className="icon-btn" onClick={() => setPicker((v) => !v)} aria-label="React" title="React">
+          <button className="icon-btn" onClick={() => setPicker((v) => (v ? false : "quick"))} aria-label="React" title="React">
             ☺
           </button>
           {!isReply && (
             <button className="icon-btn" onClick={() => onToggleThread?.()} aria-label="Reply in thread" title="Reply">
               ↩
+            </button>
+          )}
+          {props.onSave && (
+            <button className={`icon-btn${isSaved ? " on" : ""}`} onClick={() => props.onSave!(m)} aria-label={isSaved ? "Remove from saved" : "Save for later"} title={isSaved ? "Saved" : "Save for later"} aria-pressed={isSaved}>
+              {isSaved ? "▪" : "▫"}
+            </button>
+          )}
+          {props.onCopyLink && (
+            <button
+              className="icon-btn"
+              onClick={() => {
+                props.onCopyLink!(m);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              }}
+              aria-label="Copy link"
+              title={copied ? "Link copied" : "Copy link"}
+            >
+              {copied ? "✓" : "⧉"}
             </button>
           )}
           {mine && !m.via && (
@@ -125,7 +156,7 @@ export function MessageItem(props: Props) {
               ×
             </button>
           )}
-          {picker && (
+          {picker === "quick" && (
             <div className="reaction-picker" role="menu">
               {REACTIONS.map((e) => (
                 <button
@@ -139,7 +170,20 @@ export function MessageItem(props: Props) {
                   {e}
                 </button>
               ))}
+              <button role="menuitem" className="more-emoji" aria-label="More emoji" title="More emoji" onClick={() => setPicker("all")}>
+                +
+              </button>
             </div>
+          )}
+          {picker === "all" && (
+            <EmojiPicker
+              className="beside-message"
+              onClose={() => setPicker(false)}
+              onPick={(e) => {
+                setPicker(false);
+                onReact(m, e);
+              }}
+            />
           )}
         </div>
       )}
