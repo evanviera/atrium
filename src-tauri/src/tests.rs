@@ -97,3 +97,28 @@ fn only_web_mail_and_forme_links_open() {
     assert!(!crate::is_openable_link("/Applications/Calculator.app"));
     assert!(!crate::is_openable_link("https://x.co/a b"));
 }
+
+#[test]
+fn pairing_cards_and_notes() {
+    use crate::pairing;
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(pairing::read_card(dir.path(), "limn"), None);
+    pairing::write_card(dir.path(), "atrium", "{\"app\":\"atrium\"}").unwrap();
+    assert_eq!(pairing::read_card(dir.path(), "atrium").as_deref(), Some("{\"app\":\"atrium\"}"));
+    // Only plain app names: no paths.
+    assert_eq!(pairing::read_card(dir.path(), "../atrium"), None);
+    assert!(pairing::write_card(dir.path(), "Atrium", "x").is_err());
+
+    let notes = dir.path().join("notes/atrium");
+    fs::create_dir_all(&notes).unwrap();
+    fs::write(notes.join("2-b.json"), "two").unwrap();
+    fs::write(notes.join("1-a.json"), "one").unwrap();
+    fs::write(notes.join("odd.txt"), "skip").unwrap();
+    fs::write(notes.join(".tmp-1.json"), "skip").unwrap();
+    let read = pairing::read_notes(dir.path(), "atrium");
+    assert_eq!(read, vec![("1-a.json".to_string(), "one".to_string()), ("2-b.json".to_string(), "two".to_string())]);
+    pairing::note_done(dir.path(), "atrium", "1-a.json").unwrap();
+    pairing::note_done(dir.path(), "atrium", "1-a.json").unwrap();
+    assert!(pairing::note_done(dir.path(), "atrium", "../x.json").is_err());
+    assert_eq!(pairing::read_notes(dir.path(), "atrium").len(), 1);
+}

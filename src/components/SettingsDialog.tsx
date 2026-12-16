@@ -18,6 +18,8 @@ interface Props {
   config: WorkspaceConfig;
   prefs: Prefs;
   setPrefs(p: Prefs): void;
+  /** Limn folders found through Forme pairing (Limn open on this computer). */
+  pairedLimn: string[];
   onUpdate(patch: Partial<WorkspaceConfig>): void;
   onLeave(): void;
   onClose(): void;
@@ -41,7 +43,7 @@ const NOTIFY: [NotifyLevel, string][] = [
   ["none", "Nothing"]
 ];
 
-export function SettingsDialog({ backend, ws, config, prefs, setPrefs, onUpdate, onLeave, onClose, account, onAccount, secret }: Props) {
+export function SettingsDialog({ backend, ws, config, prefs, setPrefs, pairedLimn, onUpdate, onLeave, onClose, account, onAccount, secret }: Props) {
   const [signingIn, setSigningIn] = useState(false);
   const myName = ws.view.profiles.get(ws.me)?.name ?? "";
   const [name, setName] = useState(myName);
@@ -188,17 +190,27 @@ export function SettingsDialog({ backend, ws, config, prefs, setPrefs, onUpdate,
         <section aria-label="Limn">
           <h3>Limn</h3>
           <div className="field">
-            <span>Limn folders on this computer</span>
-            {prefs.limnFolders.map((f) => (
+            <span>Limn workspaces on this computer</span>
+            {pairedLimn.map((f) => (
               <div className="folder-row" key={f}>
                 <span className="folder-path">{f}</span>
-                <button className="btn ghost small" onClick={() => setPrefs({ ...prefs, limnFolders: prefs.limnFolders.filter((x) => x !== f) })}>
-                  Remove
-                </button>
+                <small className="muted">From Limn</small>
               </div>
             ))}
+            {prefs.limnFolders
+              .filter((f) => !pairedLimn.includes(f))
+              .map((f) => (
+                <div className="folder-row" key={f}>
+                  <span className="folder-path">{f}</span>
+                  <button className="btn ghost small" onClick={() => setPrefs({ ...prefs, limnFolders: prefs.limnFolders.filter((x) => x !== f) })}>
+                    Remove
+                  </button>
+                </div>
+              ))}
             <div className="folder-row">
-              <small className="muted">Pasted Limn card links show the card's title, list, due date and steps, kept up to date. Only this computer reads the folder.</small>
+              <small className="muted">
+                Atrium finds the workspaces Limn has open here, so pasted card links show the card, kept up to date. Card updates post to a channel once someone picks one in that workspace's Limn Settings.
+              </small>
               <button className="btn" onClick={() => void addLimnFolder()}>
                 Add…
               </button>

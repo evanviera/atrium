@@ -14,6 +14,8 @@ import { verifyAttestation } from "./account.js";
 /** Atrium keeps a workspace small on purpose. */
 export const MAX_CHANNELS = 12;
 
+const LIMN_ID = /^[A-Za-z0-9_-]{1,80}$/;
+
 /** The fixed reaction set. No custom emoji. */
 export const REACTIONS = ["👍", "❤️", "😂", "🎉", "👀", "✅"] as const;
 
@@ -53,6 +55,8 @@ export interface Message {
   replies: Message[];
   /** The message this one answers, if it's a reply. */
   replyTo?: string;
+  /** Posted for you by another Forme app on your computer (["via", "limn"]). */
+  via?: "limn";
 }
 
 export interface NowLine {
@@ -79,6 +83,8 @@ export interface WorkspaceView {
   now: Map<string, NowLine>;
   /** Latest activity per room (top-level or reply), for unread dots. */
   latest: Map<string, { at: number; author: string }>;
+  /** "<Limn vault id>:<Limn member id>" -> person, from ["limn", vault, member] on profiles. */
+  limn: Map<string, string>;
 }
 
 export function slugify(name: string): string {
@@ -172,6 +178,7 @@ export function buildView(events: Iterable<AtriumEvent>, owner: string | null = 
   }
   const channels = new Map<string, Channel>();
   const profiles = new Map<string, Profile>();
+  const limn = new Map<string, string>();
   const messages = new Map<string, Message>();
   const order: Message[] = [];
   const now = new Map<string, NowLine>();
@@ -200,7 +207,10 @@ export function buildView(events: Iterable<AtriumEvent>, owner: string | null = 
         break;
       }
       case "profile":
-        if (e.room === WORKSPACE_ROOM) profiles.set(who(e), { pubkey: who(e), name: e.content.trim().slice(0, 60) || "Someone" });
+        if (e.room !== WORKSPACE_ROOM) break;
+        profiles.set(who(e), { pubkey: who(e), name: e.content.trim().slice(0, 60) || "Someone" });
+        // Who this person is in a Limn vault, said by their own computer.
+        for (const t of e.tags) if (t[0] === "limn" && LIMN_ID.test(t[1] ?? "") && LIMN_ID.test(t[2] ?? "")) limn.set(`${t[1]}:${t[2]}`, who(e));
         break;
       case "now":
         now.set(e.room, { text: e.content.slice(0, 140), by: who(e), at: e.at });
@@ -210,7 +220,7 @@ export function buildView(events: Iterable<AtriumEvent>, owner: string | null = 
         // A DM only counts if its author is one of the room's two people.
         if (isDm(e.room) && !e.room.split(":").slice(1).includes(who(e))) break;
         const replyTo = tag(e, "reply");
-        const m: Message = { id: e.id, room: e.room, author: who(e), at: e.at, text: e.content, edited: false, deleted: false, mentions: tagsOf(e, "p"), images: parseImageTags(e.tags), markup: parseMarkupTags(e.tags), reactions: [], replies: [], replyTo };
+        const m: Message = { id: e.id, room: e.room, author: who(e), at: e.at, text: e.content, edited: false, deleted: false, mentions: tagsOf(e, "p"), images: parseImageTags(e.tags), markup: parseMarkupTags(e.tags), reactions: [], replies: [], replyTo, via: tag(e, "via") === "limn" ? "limn" : undefined };
         messages.set(e.id, m);
         order.push(m);
         break;
@@ -279,7 +289,7 @@ export function buildView(events: Iterable<AtriumEvent>, owner: string | null = 
     removedProfiles.push(profiles.get(p) ?? { pubkey: p, name: `Someone (${p.slice(0, 6)})` });
     profiles.delete(p);
   }
-  return { personOf, devices, members, removedProfiles, emails, channels: channelList, profiles, rooms, now, latest };
+  return { personOf, devices, members, removedProfiles, emails, channels: channelList, profiles, rooms, now, latest, limn };
 }
 
 /** The person a device belongs to. */

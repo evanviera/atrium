@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Message, Profile, WorkspaceView } from "../lib/state";
 import { displayName, REACTIONS } from "../lib/state.js";
 import { RichText } from "../lib/richText.js";
+import { noticeText } from "../lib/pairing.js";
 import { ago, clock } from "../lib/time.js";
 import { Avatar } from "./Avatar.js";
 import { Composer } from "./Composer.js";
@@ -32,7 +33,10 @@ interface Props {
 }
 
 export function MessageItem(props: Props) {
-  const { m, view, me, people, grouped, editing, threadOpen, onToggleThread, onReply, onEdit, onSaveEdit, onDelete, onReact, imageUrl } = props;
+  const { m, view, me, people, editing, threadOpen, onToggleThread, onReply, onEdit, onSaveEdit, onDelete, onReact, imageUrl } = props;
+  // An update Limn posted for someone always shows who, never folded into their last message.
+  const grouped = props.grouped && !m.via;
+  const text = m.via === "limn" ? noticeText(m.text) : m.text;
   const [picker, setPicker] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const name = displayName(view, m.author);
@@ -48,6 +52,7 @@ export function MessageItem(props: Props) {
         {!grouped && (
           <div className="message-meta">
             <span className="message-author">{name}</span>
+            {m.via === "limn" && <span className="message-via">via Limn</span>}
             <time dateTime={new Date(m.at).toISOString()}>{clock(m.at)}</time>
           </div>
         )}
@@ -57,9 +62,9 @@ export function MessageItem(props: Props) {
           <Composer people={people} initial={m.text} placeholder="Edit message" autoFocus onSend={async (t) => onSaveEdit(m, t)} onCancel={() => onEdit(null)} saveLabel="Save" />
         ) : (
           <>
-            {(m.text || m.edited) && (
+            {(text || m.edited) && (
               <div className="message-text">
-                <RichText text={m.text} people={people} me={me} />
+                <RichText text={text} people={people} me={me} />
                 {m.edited && <span className="edited"> (edited)</span>}
               </div>
             )}
@@ -110,7 +115,7 @@ export function MessageItem(props: Props) {
               ↩
             </button>
           )}
-          {mine && (
+          {mine && !m.via && (
             <button className="icon-btn" onClick={() => onEdit(m.id)} aria-label="Edit" title="Edit">
               ✎
             </button>
