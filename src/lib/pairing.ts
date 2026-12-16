@@ -28,7 +28,16 @@ const str = (v: unknown, max: number): string => (typeof v === "string" ? v.slic
 export interface LimnPerson {
   id: string;
   name: string;
+  /** The member's email in Limn, if set. Tagging matches it to a signed-in
+   *  (verified) Atrium email first. */
+  email?: string;
 }
+
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{1,63}$/;
+const cleanEmail = (v: unknown): string => {
+  const e = str(v, 254).trim().toLowerCase();
+  return EMAIL.test(e) ? e : "";
+};
 
 export interface LimnVault {
   /** Stable id of the Limn workspace (from its settings). Empty until it's linked. */
@@ -46,7 +55,9 @@ function person(v: unknown): LimnPerson | null {
   if (!v || typeof v !== "object") return null;
   const p = v as Record<string, unknown>;
   const id = str(p.id, 80);
-  return ID.test(id) ? { id, name: str(p.name, 60).trim() } : null;
+  if (!ID.test(id)) return null;
+  const email = cleanEmail(p.email);
+  return email ? { id, name: str(p.name, 60).trim(), email } : { id, name: str(p.name, 60).trim() };
 }
 
 /** Limn's card: the vaults on this computer. Null when Limn hasn't run here. */
@@ -77,10 +88,13 @@ export interface AtriumCardWorkspace {
   id: string;
   name: string;
   channels: { id: string; name: string }[];
+  /** The email you signed in with for this workspace, once it's verified.
+   *  Limn uses it to pick "who you are" for you. Stays on this computer. */
+  email?: string;
 }
 
-/** Atrium's card. Channels are known only for workspaces opened on this
- *  computer, so the ones not open now keep what the last card said. */
+/** Atrium's card. Channels and your email are known only for workspaces
+ *  opened on this computer, so the ones not open now keep what the last card said. */
 export function atriumCardText(prev: string | null, workspaces: { id: string; name: string }[], current: AtriumCardWorkspace): string {
   let old: AtriumCardWorkspace[] = [];
   try {
@@ -89,7 +103,12 @@ export function atriumCardText(prev: string | null, workspaces: { id: string; na
   } catch {
     // start over
   }
-  const list = workspaces.map((w) => (w.id === current.id ? current : { id: w.id, name: w.name, channels: old.find((o) => o?.id === w.id)?.channels ?? [] }));
+  const list = workspaces.map((w) => {
+    if (w.id === current.id) return current.email ? current : { id: current.id, name: current.name, channels: current.channels };
+    const o = old.find((x) => x?.id === w.id);
+    const email = cleanEmail(o?.email);
+    return { id: w.id, name: w.name, channels: Array.isArray(o?.channels) ? o.channels : [], ...(email ? { email } : {}) };
+  });
   return `${JSON.stringify({ app: "atrium", format: PAIRING_FORMAT, workspaces: list }, null, 2)}\n`;
 }
 
@@ -130,9 +149,14 @@ export function parseNote(text: string): LimnNote | null {
   return { vault, workspace: str(v.workspace, 80), channel, event, card, by: person(v.by), people, detail: str(v.detail, 200).replace(/\s+/g, " ").trim(), at };
 }
 
-/** Limn member -> Atrium person: someone's own computer said "in this vault I'm
- *  this member" (view.limn); otherwise one Atrium name that matches. */
+/** Limn member -> Atrium person: the member's email matches someone's signed-in
+ *  (verified) email; or someone's own computer said "in this vault I'm this
+ *  member" (view.limn); otherwise one Atrium name that matches. */
 export function personFor(view: WorkspaceView, vault: string, p: LimnPerson): string | null {
+  if (p.email) {
+    const hits = [...view.emails].filter(([who, e]) => e.toLowerCase() === p.email && view.profiles.has(who));
+    if (hits.length === 1) return hits[0][0];
+  }
   const linked = view.limn.get(`${vault}:${p.id}`);
   if (linked && view.profiles.has(linked)) return linked;
   const name = p.name.toLowerCase();

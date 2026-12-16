@@ -51,9 +51,11 @@ export function usePairing(backend: Backend, ws: WorkspaceState, config: Workspa
     const writeCard = async (w: WorkspaceState) => {
       const known = listRef.current.filter((x) => x.key).map((x) => ({ id: x.id, name: x.name }));
       const channels = w.view.channels.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name }));
-      const sig = JSON.stringify([known, config.id, channels]);
+      // Only an email the relay vouched for (view.emails), never a typed one.
+      const email = w.view.emails.get(w.me);
+      const sig = JSON.stringify([known, config.id, channels, email]);
       if (sig === lastCard.current) return;
-      const text = atriumCardText(await backend.pairingCard("atrium"), known, { id: config.id, name: config.name, channels });
+      const text = atriumCardText(await backend.pairingCard("atrium"), known, { id: config.id, name: config.name, channels, ...(email ? { email } : {}) });
       await backend.writePairingCard(text);
       lastCard.current = sig;
     };

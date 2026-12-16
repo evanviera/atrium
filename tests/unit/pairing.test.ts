@@ -55,6 +55,21 @@ describe("forme pairing", () => {
     expect(personFor(view, "v2", { id: "m_bo", name: "Robert" })).toBeNull();
   });
 
+  it("matches by verified email before anything else", () => {
+    // Ann's verified sign-in email; Bo has none. A typed email that matches nobody falls through.
+    const signed = { ...view, emails: new Map([[ANN, "ann@studio.co"]]) };
+    expect(personFor(signed, "v1", parseNote(note({ people: [{ id: "m_bo", name: "Robert", email: "ANN@studio.co " }] }))!.people[0])).toBe(ANN);
+    expect(personFor(signed, "v1", { id: "m_bo", name: "Robert", email: "nobody@studio.co" })).toBe(BO);
+    expect(parseNote(note({ people: [{ id: "m_bo", name: "Robert", email: "not an email" }] }))!.people[0].email).toBeUndefined();
+  });
+
+  it("shares the verified email per workspace and keeps it for workspaces not open", () => {
+    const first = atriumCardText(null, [{ id: "w1", name: "Studio" }, { id: "w2", name: "Client" }], { id: "w1", name: "Studio", channels: [], email: "ann@studio.co" });
+    const second = JSON.parse(atriumCardText(first, [{ id: "w1", name: "Studio" }, { id: "w2", name: "Client" }], { id: "w2", name: "Client", channels: [] }));
+    expect(second.workspaces[0].email).toBe("ann@studio.co");
+    expect(second.workspaces[1].email).toBeUndefined();
+  });
+
   it("writes the message itself, tags the right people and marks it as from Limn", () => {
     const d = limnNotice(parseNote(note())!, "Homepage **hero**", view);
     expect(d.room).toBe("general");
