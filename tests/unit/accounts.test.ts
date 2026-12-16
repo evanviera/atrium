@@ -20,6 +20,20 @@ function service() {
 const at = 1_765_000_000_000;
 
 describe("account service", () => {
+  it("doesn't count emails that failed to send toward the hourly limit", async () => {
+    const kv = new Map<string, unknown>();
+    let fail = true;
+    const accounts = new Accounts(
+      { get: async <T>(k: string) => kv.get(k) as T | undefined, put: async (k, v) => void kv.set(k, structuredClone(v)), delete: async (k) => void kv.delete(k) },
+      { send: async () => { if (fail) throw new Error("Couldn't send the email. Try again in a minute."); } },
+      bytesToHex(randomBytes(32))
+    );
+    for (let i = 0; i < 8; i++) await expect(accounts.start({ email: "ann@studio.com" }, at + i)).rejects.toThrow("Couldn't send");
+    fail = false;
+    for (let i = 0; i < 5; i++) await accounts.start({ email: "ann@studio.com" }, at + 10 + i);
+    await expect(accounts.start({ email: "ann@studio.com" }, at + 20)).rejects.toThrow("Too many codes");
+  });
+
   it("checks the code and signs an attestation for the computer", async () => {
     const { accounts, mail } = service();
     await accounts.start({ email: " Ann@Studio.com " }, at);

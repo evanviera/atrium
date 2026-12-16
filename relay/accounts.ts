@@ -59,7 +59,14 @@ export class Accounts {
     if (sent.length >= MAX_CODES_PER_HOUR) throw new Problem(429, "Too many codes for this email. Try again in an hour.");
     const code = String(100000 + (new DataView(randomBytes(4).buffer).getUint32(0) % 900000));
     await this.store.put(`code:${email}`, { hash: this.codeHash(email, code), until: now + CODE_MS, tries: 0, sent: [...sent, now] } satisfies PendingCode);
-    await this.mailer.send(email, `Your Atrium code: ${code}`, `Your Atrium sign-in code is ${code}\n\nIt works for 10 minutes. If you didn't ask for it, you can ignore this email.\n`);
+    try {
+      await this.mailer.send(email, `Your Atrium code: ${code}`, `Your Atrium sign-in code is ${code}\n\nIt works for 10 minutes. If you didn't ask for it, you can ignore this email.\n`);
+    } catch (e) {
+      // An email that never went out doesn't count toward the hourly limit.
+      if (prev) await this.store.put(`code:${email}`, { ...prev, sent } satisfies PendingCode);
+      else await this.store.delete(`code:${email}`);
+      throw e;
+    }
     return { ok: true };
   }
 

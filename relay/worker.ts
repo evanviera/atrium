@@ -127,7 +127,10 @@ export class AccountService implements DurableObject {
           headers: { authorization: `Bearer ${resend}`, "content-type": "application/json" },
           body: JSON.stringify({ from: from ?? "Atrium <sign-in@forme.md>", to: [to], subject, text })
         });
-        if (!res.ok) throw new Error("Couldn't send the email. Try again in a minute.");
+        if (!res.ok) {
+          console.error("Resend refused the email", res.status, (await res.text()).slice(0, 300));
+          throw new Error("Couldn't send the email. Try again in a minute.");
+        }
       }
     };
     const storage = this.state.storage;
