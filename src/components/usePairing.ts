@@ -85,10 +85,12 @@ export function usePairing(backend: Backend, ws: WorkspaceState, config: Workspa
         const note = parseNote(text);
         const decision = note ? decideNote(note, found, config.id, known, w.view, Date.now()) : ({ act: "drop", why: "unreadable" } as const);
         if (decision.act === "wait") continue;
+        if (decision.act === "drop") console.warn("Forme pairing: dropped a Limn note:", decision.why);
         if (decision.act === "post" && note) {
           // Atrium writes the text from the card file itself, never from the note's words alone.
           const card = parseLimnCard((await backend.readText(decision.vault.path, `cards/${note.card}.md`)) ?? "");
           if (card) await w.publish(limnNotice(note, card.title, w.view));
+          else console.warn("Forme pairing: dropped a Limn note, its card file isn't readable", note.card);
         }
         handled.current.add(name);
         await backend.pairingNoteDone(name);
