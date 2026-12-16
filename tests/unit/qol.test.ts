@@ -68,3 +68,14 @@ describe("files", () => {
     expect(parseFileTags([["file", h, "pdf", "12", "x.pdf"], ["file", h, "PDF", "1", "y"], ["file", "nope", "pdf", "1", "z"]])).toEqual([{ hash: h, ext: "pdf", size: 12, name: "x.pdf" }]);
   });
 });
+
+describe("readable folder", () => {
+  it("names posted files by day, who and hash, safely", async () => {
+    const { mediaPath, cleanLabel } = await import("../../src/lib/layout");
+    const at = new Date(2026, 11, 16, 10, 0).getTime();
+    expect(mediaPath("image", at, "Ann Lee", "abcdef0123456789".padEnd(64, "0"), "png")).toBe("Images/2026-12/2026-12-16 Ann Lee abcdef012345.png");
+    expect(mediaPath("file", at, "Q4: plan/v2?", "0".repeat(64), "pdf")).toBe("Files/2026-12/2026-12-16 Q4 plan v2 000000000000.pdf");
+    expect(cleanLabel("  ..hidden. ", "File")).toBe("hidden");
+    expect(cleanLabel("///", "File")).toBe("File");
+  });
+});

@@ -10,7 +10,7 @@ import type { WorkspaceView } from "../lib/state";
 import { buildView, displayName, personOf } from "../lib/state.js";
 import type { Prefs, ReadMarks, Saved } from "../lib/prefs";
 import type { ImageRef } from "../lib/images";
-import { fullImageUrl, imagePath } from "../lib/images.js";
+import { fullImageUrl } from "../lib/images.js";
 import { isQuietNow, loadMuted, loadReadMarks, loadSaved, saveMuted, saveReadMarks, saveSaved } from "../lib/prefs.js";
 import type { KeyGrant } from "../lib/keys";
 
@@ -28,7 +28,6 @@ export interface WorkspaceState {
   marks: ReadMarks;
   publish(draft: Draft): Promise<AtriumEvent | null>;
   /** Save an image's full file (shared folder, or cache) before posting it. */
-  saveImage(ref: ImageRef, bytes: Uint8Array): Promise<void>;
   /** Save any posted file's bytes at its path (files/<hash>.<ext>). */
   saveFile(path: string, bytes: Uint8Array): Promise<void>;
   /** Open a posted file, or show it in Finder/Explorer. */
@@ -136,7 +135,6 @@ export function useWorkspace(
 
   const publish = useCallback(async (draft: Draft) => (session ? session.publish(draft) : null), [session]);
 
-  const saveImage = useCallback((ref: ImageRef, bytes: Uint8Array) => backend.saveFile(config.id, config.folder, imagePath(ref), bytes), [backend, config.id, config.folder]);
   const saveFile = useCallback((path: string, bytes: Uint8Array) => backend.saveFile(config.id, config.folder, path, bytes), [backend, config.id, config.folder]);
   const openFile = useCallback((path: string, reveal = false) => backend.openFile(config.id, config.folder, path, reveal), [backend, config.id, config.folder]);
   const imageUrl = useCallback((ref: ImageRef) => fullImageUrl(backend, config.id, config.folder, ref), [backend, config.id, config.folder]);
@@ -199,7 +197,7 @@ export function useWorkspace(
 
   const id = config.id;
   return useMemo(
-    () => ({ session, id, me, device, view, status, loading, marks, publish, saveImage, saveFile, openFile, imageUrl, markRead, markAllRead, isUnread, muted, toggleMute, saved, toggleSaved }),
-    [session, id, me, device, view, status, loading, marks, publish, saveImage, saveFile, openFile, imageUrl, markRead, markAllRead, isUnread, muted, toggleMute, saved, toggleSaved]
+    () => ({ session, id, me, device, view, status, loading, marks, publish, saveFile, openFile, imageUrl, markRead, markAllRead, isUnread, muted, toggleMute, saved, toggleSaved }),
+    [session, id, me, device, view, status, loading, marks, publish, saveFile, openFile, imageUrl, markRead, markAllRead, isUnread, muted, toggleMute, saved, toggleSaved]
   );
 }

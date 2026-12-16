@@ -67,13 +67,25 @@ export function mockBackend(): Backend {
       set(`cache:${workspace}`, (get(`cache:${workspace}`) ?? "") + lines.map((l) => `${l}\n`).join(""));
     },
     async watchFolder() {},
+    // Like the native side: posted files go to their readable place (or the
+    // cache by hash), and are found again by hash.
     async saveFile(workspace, folder, path, bytes) {
       let bin = "";
       for (const b of bytes) bin += String.fromCharCode(b);
-      set(folder ? fileKey(folder, path) : `cachefile:${workspace}:${path}`, btoa(bin));
+      const short = / ([0-9a-f]{12})\.([a-z0-9]+)$/.exec(path);
+      set(folder ? fileKey(folder, path) : `cachefile:${workspace}:${short ? `${short[1]}.${short[2]}` : path}`, btoa(bin));
     },
     async loadFile(workspace, folder, path) {
-      const v = get(folder ? fileKey(folder, path) : `cachefile:${workspace}:${path}`);
+      const [, hash, ext] = /^files\/([0-9a-f]{64})\.([a-z0-9]+)$/.exec(path) ?? [];
+      const ending = hash ? ` ${hash.slice(0, 12)}.${ext}` : "\u0001";
+      let v = folder ? get(fileKey(folder, `atrium-data/${path}`)) ?? get(fileKey(folder, path)) : get(`cachefile:${workspace}:${path}`) ?? (hash ? get(`cachefile:${workspace}:${hash.slice(0, 12)}.${ext}`) : null);
+      if (!v && folder) {
+        const prefix = P + fileKey(folder, "");
+        for (let i = 0; i < localStorage.length && !v; i += 1) {
+          const k = localStorage.key(i)!;
+          if (k.startsWith(prefix) && k.endsWith(ending)) v = localStorage.getItem(k);
+        }
+      }
       if (!v) return null;
       const bin = atob(v);
       return Uint8Array.from(bin, (c) => c.charCodeAt(0));
@@ -92,6 +104,9 @@ export function mockBackend(): Backend {
     async openLink(url) {
       // Recorded for the e2e tests.
       set("opened", JSON.stringify([...(JSON.parse(get("opened") ?? "[]") as string[]), url]));
+    },
+    async migrateFolder() {
+      return 0;
     },
     async takeLink() {
       return null;

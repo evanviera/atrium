@@ -16,11 +16,13 @@ fn history_file_names() {
 #[test]
 fn appends_only_to_this_devices_files() {
     let dir = tempfile::tempdir().unwrap();
-    let rel = format!("channels/general/2026-12-11.{DEV}.jsonl");
+    let rel = format!("atrium-data/channels/general/2026-12-11.{DEV}.jsonl");
+    // The old top-level layout is read, never written.
+    assert!(append_lines(dir.path(), &format!("channels/general/2026-12-11.{DEV}.jsonl"), DEV, &["x".into()]).is_err());
     append_lines(dir.path(), &rel, DEV, &["{\"a\":1}".into()]).unwrap();
     append_lines(dir.path(), &rel, DEV, &["{\"a\":2}".into()]).unwrap();
     assert_eq!(fs::read_to_string(dir.path().join(&rel)).unwrap(), "{\"a\":1}\n{\"a\":2}\n");
-    assert!(append_lines(dir.path(), "channels/general/2026-12-11.ffffffffffff.jsonl", DEV, &["x".into()]).is_err());
+    assert!(append_lines(dir.path(), "atrium-data/channels/general/2026-12-11.ffffffffffff.jsonl", DEV, &["x".into()]).is_err());
     assert!(append_lines(dir.path(), &rel, DEV, &["two\nlines".into()]).is_err());
     let read = read_history(dir.path());
     assert_eq!(read.len(), 1);
@@ -84,17 +86,28 @@ fn cache_ids_are_checked() {
 
 #[test]
 fn images_are_named_by_hash_and_never_overwritten() {
-    let dir = tempfile::tempdir().unwrap();
-    let rel = format!("files/{}.png", "a".repeat(64));
+    use crate::layout::{read_target, write_target};
+    let folder = tempfile::tempdir().unwrap();
+    let cache = tempfile::tempdir().unwrap();
+    let hash = format!("abcdef012345{}", "a".repeat(52));
+    let rel = format!("files/{hash}.png");
     assert!(is_file_path(&rel));
     assert!(!is_file_path("files/../x.png"));
-    let in_folder = image_file(dir.path(), "ws1", Some(dir.path()), &rel).unwrap();
-    save_image(&in_folder, b"one").unwrap();
-    save_image(&in_folder, b"two").unwrap();
-    assert_eq!(fs::read(&in_folder).unwrap(), b"one");
-    let cached = image_file(dir.path(), "ws1", None, &rel).unwrap();
-    assert!(cached.starts_with(dir.path().join("workspaces/ws1")));
-    assert!(image_file(dir.path(), "ws1", None, "atrium.json").is_err());
+    // Posted into its readable place; found again by hash.
+    let readable = "Images/2026-12/2026-12-16 Ann Lee abcdef012345.png";
+    let target = write_target(cache.path(), Some(folder.path()), readable).unwrap();
+    save_image(&target, b"one").unwrap();
+    save_image(&target, b"two").unwrap();
+    assert_eq!(fs::read(&target).unwrap(), b"one");
+    assert_eq!(read_target(cache.path(), Some(folder.path()), &rel, Some("2026-12")).unwrap(), Some(target.clone()));
+    assert_eq!(read_target(cache.path(), Some(folder.path()), &rel, None).unwrap(), Some(target));
+    // No folder: the cache, by hash.
+    let cached = write_target(cache.path(), None, readable).unwrap();
+    assert!(cached.starts_with(cache.path()));
+    save_image(&cached, b"c").unwrap();
+    assert!(read_target(cache.path(), None, &rel, None).unwrap().is_some());
+    assert!(write_target(cache.path(), None, "atrium.json").is_err());
+    assert!(write_target(cache.path(), Some(folder.path()), "Images/2026-12/../../x 0123456789ab.png").is_err());
 }
 
 #[test]
@@ -193,4 +206,49 @@ fn any_file_is_named_by_hash_but_only_documents_open() {
     assert!(!is_openable_file(&format!("files/{h}.exe")));
     assert!(!is_openable_file(&format!("files/{h}.app")));
     assert!(!is_openable_file(&format!("files/{h}.html")));
+}
+
+#[test]
+fn readable_names_and_pages() {
+    use crate::layout::{is_media, is_page};
+    assert!(is_media("Images/2026-12/2026-12-16 Ann abcdef012345.png"));
+    assert!(is_media("Files/2026-12/2026-12-16 Brief v2 abcdef012345.pdf"));
+    assert!(!is_media("Images/2026-11/2026-12-16 Ann abcdef012345.png"));
+    assert!(!is_media("Images/2026-12/2026-12-16 a:b abcdef012345.png"));
+    assert!(!is_media("Images/2026-12/2026-12-16  abcdef012345.png"));
+    assert!(!is_media("Other/2026-12/2026-12-16 Ann abcdef012345.png"));
+    assert!(is_page("README.md"));
+    assert!(is_page("Chat/general/2026/2026-12-16.md"));
+    assert!(!is_page("Chat/general/2025/2026-12-16.md"));
+    assert!(!is_page("Chat/../2026/2026-12-16.md"));
+    let dir = tempfile::tempdir().unwrap();
+    write_text(dir.path(), "Chat/general/2026/2026-12-16.md", "# hi").unwrap();
+    assert_eq!(fs::read_to_string(dir.path().join("Chat/general/2026/2026-12-16.md")).unwrap(), "# hi");
+}
+
+#[test]
+fn moves_own_history_into_atrium_data() {
+    use crate::layout::migrate_own;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let other = "ffffffffffff";
+    fs::create_dir_all(root.join("workspace")).unwrap();
+    fs::create_dir_all(root.join("channels/general")).unwrap();
+    fs::create_dir_all(root.join("files")).unwrap();
+    fs::write(root.join(format!("workspace/{DEV}.jsonl")), "w\n").unwrap();
+    fs::write(root.join(format!("channels/general/2026-12-11.{DEV}.jsonl")), "a\n").unwrap();
+    fs::write(root.join(format!("channels/general/2026-12-11.{other}.jsonl")), "b\n").unwrap();
+    fs::write(root.join(format!("files/{}.png", "c".repeat(64))), "img").unwrap();
+    // Half moved before: the new file already has a line.
+    fs::create_dir_all(root.join("atrium-data/workspace")).unwrap();
+    fs::write(root.join(format!("atrium-data/workspace/{DEV}.jsonl")), "w0\n").unwrap();
+    assert_eq!(migrate_own(root, DEV), 3);
+    assert_eq!(fs::read_to_string(root.join(format!("atrium-data/workspace/{DEV}.jsonl"))).unwrap(), "w0\nw\n");
+    assert!(root.join(format!("atrium-data/channels/general/2026-12-11.{DEV}.jsonl")).is_file());
+    assert!(root.join(format!("atrium-data/files/{}.png", "c".repeat(64))).is_file());
+    // Another computer's history stays until that computer moves it.
+    assert!(root.join(format!("channels/general/2026-12-11.{other}.jsonl")).is_file());
+    assert!(!root.join("workspace").exists() && !root.join("files").exists());
+    // Both places are read.
+    assert_eq!(read_history(root).len(), 3);
 }

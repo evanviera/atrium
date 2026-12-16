@@ -4,19 +4,19 @@ Calm team chat: channels, threads, DMs, nothing else. Tauri 2 (Rust) + React/Typ
 
 ## Where code lives
 
-- `src/lib/` — `events.ts` (signed event format), `envelope.ts` (sealing for the relay, DM keys, hellos), `state.ts` (events → channels, messages, threads, reactions; pure), `folder.ts` (shared-folder layout, AGENTS.md text), `session.ts` (one open workspace: relay connection, folder, cache), `invite.ts`, `backfill.ts`, `prefs.ts` (personal settings, read marks), `pairing.ts` (Forme pairing: Limn on this computer posts card updates as you; docs/forme-pairing.md), `richText.tsx`, `mockBackend.ts` (browser build).
+- `src/lib/` — `events.ts` (signed event format), `envelope.ts` (sealing for the relay, DM keys, hellos), `state.ts` (events → channels, messages, threads, reactions; pure), `folder.ts` (the signed record's paths, AGENTS.md text), `layout.ts` + `pages.ts` + `pagesSync.ts` (readable folder: Images/, Files/, Chat day pages, README), `emoji.ts`, `files.ts`, `messageLinks.ts`, `search.ts`, `session.ts` (one open workspace: relay connection, folder, cache), `invite.ts`, `backfill.ts`, `prefs.ts` (personal settings, read marks), `pairing.ts` (Forme pairing: Limn on this computer posts card updates as you; docs/forme-pairing.md), `richText.tsx`, `mockBackend.ts` (browser build).
 - `src/components/` — React, prop-driven. `useWorkspace.ts` wraps a Session for React.
 - `src/styles.css` — `@import` barrel; real CSS in `src/styles/*.css`.
-- `src-tauri/src/` — `lib.rs` (commands), `store.rs` (key, config, cache, folder files), `watch.rs`, `pairing.rs` (the shared `Forme/` folder), `locus.rs` (Locus board link previews), `menu.rs`, `tests.rs`.
+- `src-tauri/src/` — `lib.rs` (commands), `store.rs` (key, config, cache, folder files), `layout.rs` (readable names, finding files by hash, moving old history into atrium-data/), `watch.rs`, `pairing.rs` (the shared `Forme/` folder), `locus.rs` (Locus board link previews), `menu.rs`, `tests.rs`.
 - `relay/` — `core.ts` (protocol, shared), `worker.ts` (Cloudflare), `dev-server.ts` (local).
 
 ## Rules
 
 - The relay must never see message text or which workspace a room is. Keep sealing in `envelope.ts`; the relay only gets `verifyEnvelope`/`verifyHello`.
 - Every event is signed. Never trust an event whose signature fails; never let anyone but the author edit or delete a message (`state.ts`).
-- Each device writes only its own files in the shared folder (`<device>.jsonl`), appends only, and DMs never go there. Rust enforces this in `store::append_lines`.
+- Each device writes only its own record files in the shared folder (`atrium-data/.../<device>.jsonl`), appends only, and DMs never go there. Rust enforces this in `store::append_lines`. Only the page writer (`pages.ts`) writes README.md and Chat/ pages.
 - When the event format changes, update `AGENTS_MD` in `src/lib/folder.ts` and bump `FORMAT_VERSION`.
-- Calm by design: no red badges or counts, notifications off except DMs and @mentions, fixed reactions (`REACTIONS`), at most `MAX_CHANNELS` channels. Don't add features that aren't about talking (see docs/plan.md "Not now").
+- Calm by design: no red badges or counts, notifications off except DMs and @mentions, a quick set of reactions (`REACTIONS`) plus any emoji, team emoji added only by admins, at most `MAX_CHANNELS` channels. Don't add features that aren't about talking (see docs/plan.md "Not now").
 - Other Forme apps never get Atrium's keys. They leave notes in the pairing folder; Atrium checks each against the other app's card and the card file, writes the text itself and posts it as the person on this computer.
 - Personal state (theme, Quiet mode, read marks, notification level) stays on the device.
 - Keep files under ~600 lines. Relative value imports use a `.js` extension; type-only imports omit it.

@@ -36,6 +36,8 @@ export interface Backend {
   openLink(url: string): Promise<void>;
   /** "open-link": an atrium:// link opened from outside while Atrium runs. */
   on(event: "folder-changed" | "menu" | "open-link", handler: (payload: string) => void): () => void;
+  /** Move this computer's history from an older folder layout into atrium-data/. */
+  migrateFolder(folder: string): Promise<number>;
   /** The atrium:// link Atrium was started with, once. */
   takeLink(): Promise<string | null>;
   /** Forme pairing (src/lib/pairing.ts): another Forme app's card on this computer. */
@@ -85,6 +87,7 @@ async function tauriBackend(): Promise<Backend> {
       if (await notifyReady) n.sendNotification({ title, body });
     },
     takeLink: () => invoke("take_link"),
+    migrateFolder: (folder) => invoke("migrate_folder", { folder }),
     pairingCard: (app) => invoke("pairing_card", { app }),
     locusBoard: (id, folder) => invoke("locus_board", { id, folder }),
     writePairingCard: (text) => invoke("write_pairing_card", { text }),

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceState } from "./useWorkspace";
 import type { Channel, Message, Profile } from "../lib/state";
-import { findMentions } from "../lib/state.js";
+import { displayName, findMentions } from "../lib/state.js";
+import { mediaPath } from "../lib/layout.js";
 import { dayLabel, sameDay } from "../lib/time.js";
 import { draftKey, loadOpenThreads, saveOpenThreads } from "../lib/prefs.js";
 import { messageLink, threadOf } from "../lib/messageLinks.js";
@@ -9,7 +10,7 @@ import { WORKSPACE_ROOM } from "../lib/events.js";
 import { RoomHeader } from "./RoomHeader.js";
 import { MessageItem } from "./MessageItem.js";
 import { extOf, imageTag, prepareImage } from "../lib/images.js";
-import { filePath, fileTag, prepareFile } from "../lib/files.js";
+import { fileTag, prepareFile } from "../lib/files.js";
 import { Composer } from "./Composer.js";
 import { NowLine } from "./NowLine.js";
 import { MarkupEditor } from "./MarkupEditor.js";
@@ -105,11 +106,11 @@ export function RoomView({ ws, room, channel, people, title, focus, linkTools }:
     for (const file of files) {
       if (extOf(file)) {
         const { ref, bytes } = await prepareImage(file);
-        await ws.saveImage(ref, bytes);
+        await ws.saveFile(mediaPath("image", Date.now(), displayName(view, me), ref.hash, ref.ext), bytes);
         tags.push(imageTag(ref));
       } else {
         const { ref, bytes } = await prepareFile(file);
-        await ws.saveFile(filePath(ref), bytes);
+        await ws.saveFile(mediaPath("file", Date.now(), ref.name.replace(/\.[^.]*$/, ""), ref.hash, ref.ext), bytes);
         tags.push(fileTag(ref));
       }
     }

@@ -2,6 +2,7 @@
 //! the relay connection); this side keeps the device key, the config and the
 //! cache, and reads and appends the workspace's shared-folder files.
 
+mod layout;
 mod locus;
 mod menu;
 mod pairing;
@@ -156,29 +157,39 @@ fn save_file(state: State<AppState>, request: tauri::ipc::Request) -> Result<(),
     };
     let folder = header(&request, "x-folder");
     let folder = (!folder.is_empty()).then(|| PathBuf::from(folder));
-    let path = store::image_file(&state.data_dir, &header(&request, "x-workspace"), folder.as_deref(), &header(&request, "x-path"))?;
+    let cache = store::cache_dir(&state.data_dir, &header(&request, "x-workspace"))?;
+    let path = layout::write_target(&cache, folder.as_deref(), &header(&request, "x-path"))?;
     store::save_image(&path, bytes)
 }
 
-/// An image's bytes, or nothing if it isn't on this computer yet.
+/// A posted file's bytes (`files/<hash>.<ext>`, found wherever it is), or
+/// nothing if it isn't on this computer yet. `month` (YYYY-MM) is a hint.
 #[tauri::command]
-async fn load_file(app: AppHandle, workspace: String, folder: Option<String>, path: String) -> Result<tauri::ipc::Response, String> {
+async fn load_file(app: AppHandle, workspace: String, folder: Option<String>, path: String, month: Option<String>) -> Result<tauri::ipc::Response, String> {
     let data_dir = app.state::<AppState>().data_dir.clone();
     blocking(move || {
-        let file = store::image_file(&data_dir, &workspace, folder.as_deref().map(std::path::Path::new), &path)?;
-        Ok(tauri::ipc::Response::new(std::fs::read(file).unwrap_or_default()))
+        let cache = store::cache_dir(&data_dir, &workspace)?;
+        let file = layout::read_target(&cache, folder.as_deref().map(std::path::Path::new), &path, month.as_deref())?;
+        Ok(tauri::ipc::Response::new(file.and_then(|f| std::fs::read(f).ok()).unwrap_or_default()))
     })
     .await?
+}
+
+/// Move this computer's history from an older folder layout into atrium-data/.
+#[tauri::command]
+async fn migrate_folder(app: AppHandle, folder: String) -> Result<usize, String> {
+    let device = app.state::<AppState>().device.clone();
+    blocking(move || layout::migrate_own(&PathBuf::from(folder), &device)).await
 }
 
 /// Open a posted file in its app (documents, pictures, media) or, for
 /// anything that could run, show it in Finder or Explorer instead.
 #[tauri::command]
-fn open_file(state: State<AppState>, workspace: String, folder: Option<String>, path: String, reveal: bool) -> Result<(), String> {
-    let file = store::image_file(&state.data_dir, &workspace, folder.as_deref().map(std::path::Path::new), &path)?;
-    if !file.exists() {
+fn open_file(state: State<AppState>, workspace: String, folder: Option<String>, path: String, reveal: bool, month: Option<String>) -> Result<(), String> {
+    let cache = store::cache_dir(&state.data_dir, &workspace)?;
+    let Some(file) = layout::read_target(&cache, folder.as_deref().map(std::path::Path::new), &path, month.as_deref())? else {
         return Err("That file isn't on this computer yet.".into());
-    }
+    };
     if !reveal && store::is_openable_file(&path) {
         return open::that_detached(&file).map_err(|e| e.to_string());
     }
@@ -331,6 +342,7 @@ pub fn run() {
             load_file,
             reveal_folder,
             open_file,
+            migrate_folder,
             open_link,
             pairing_card,
             write_pairing_card,

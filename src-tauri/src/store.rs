@@ -64,8 +64,13 @@ fn is_day(s: &str) -> bool {
     b.len() == 10 && b[4] == b'-' && b[7] == b'-' && b.iter().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
 }
 
+/// Atrium's signed record lives in this folder (from 0.4). Older folders
+/// kept it at the top level; both are read, only this one is written.
+pub const DATA: &str = "atrium-data/";
+
 /// Same rule as `isHistoryFile` in src/lib/folder.ts.
 pub fn is_history_file(rel: &str) -> bool {
+    let rel = rel.strip_prefix(DATA).unwrap_or(rel);
     let parts: Vec<&str> = rel.split('/').collect();
     match parts.as_slice() {
         ["workspace", f] => f.strip_suffix(".jsonl").map(|d| is_hex(d, 12)).unwrap_or(false),
@@ -98,12 +103,14 @@ pub fn read_history(root: &Path) -> Vec<(String, String)> {
             }
         }
     };
-    push_dir(&root.join("workspace"), "workspace/");
-    if let Ok(channels) = fs::read_dir(root.join("channels")) {
-        for ch in channels.flatten() {
-            if ch.path().is_dir() {
-                let name = ch.file_name().to_string_lossy().into_owned();
-                push_dir(&ch.path(), &format!("channels/{name}/"));
+    for base in ["", DATA] {
+        push_dir(&root.join(base).join("workspace"), &format!("{base}workspace/"));
+        if let Ok(channels) = fs::read_dir(root.join(base).join("channels")) {
+            for ch in channels.flatten() {
+                if ch.path().is_dir() {
+                    let name = ch.file_name().to_string_lossy().into_owned();
+                    push_dir(&ch.path(), &format!("{base}channels/{name}/"));
+                }
             }
         }
     }
@@ -122,7 +129,7 @@ pub fn read_files(root: &Path, paths: &[String]) -> Vec<(String, String)> {
 /// Append lines to one of this device's history files. `device` is the first
 /// 12 hex of this device's public key: we never write another device's file.
 pub fn append_lines(root: &Path, rel: &str, device: &str, lines: &[String]) -> Result<(), String> {
-    if !is_history_file(rel) || !rel.ends_with(&format!("{device}.jsonl")) {
+    if !rel.starts_with(DATA) || !is_history_file(rel) || !rel.ends_with(&format!("{device}.jsonl")) {
         return Err(format!("Not this device's history file: {rel}"));
     }
     if lines.iter().any(|l| l.contains('\n')) {
@@ -142,15 +149,22 @@ pub fn append_lines(root: &Path, rel: &str, device: &str, lines: &[String]) -> R
 }
 
 /// The only plain files Atrium writes in the shared folder.
+/// Plus the readable copies: README.md and Chat/<channel>/<YYYY>/<YYYY-MM-DD>.md.
 pub fn write_text(root: &Path, rel: &str, text: &str) -> Result<(), String> {
-    if rel != "atrium.json" && rel != "AGENTS.md" {
+    if rel != "atrium.json" && rel != "AGENTS.md" && !crate::layout::is_page(rel) {
         return Err(format!("Atrium doesn't write {rel}"));
     }
     let path = safe_join(root, rel)?;
     if fs::read_to_string(&path).map(|t| t == text).unwrap_or(false) {
         return Ok(());
     }
-    fs::write(path, text).map_err(|e| e.to_string())
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    // Whole file at once, so a sync app never picks up half a page.
+    let tmp = path.with_extension("md.part");
+    fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &path).map_err(|e| e.to_string())
 }
 
 /// Plain files Atrium may read: its own manifest and agent notes, and a Limn
@@ -186,6 +200,11 @@ pub fn cache_file(data_dir: &Path, workspace: &str) -> Result<PathBuf, String> {
     Ok(data_dir.join("workspaces").join(workspace).join("events.jsonl"))
 }
 
+/// The device's own folder for a workspace (cache, and files when there's no shared folder).
+pub fn cache_dir(data_dir: &Path, workspace: &str) -> Result<PathBuf, String> {
+    Ok(cache_file(data_dir, workspace)?.parent().unwrap().to_path_buf())
+}
+
 pub fn append_cache(data_dir: &Path, workspace: &str, lines: &[String]) -> Result<(), String> {
     let path = cache_file(data_dir, workspace)?;
     fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
@@ -213,17 +232,6 @@ pub fn is_openable_file(rel: &str) -> bool {
         "psd", "ai", "fig", "sketch", "blend", "kra", "procreate", "mp3", "wav", "m4a", "aac", "flac", "mp4", "mov", "m4v", "webm", "zip", "json", "srt", "ttf", "otf", "woff", "woff2",
     ];
     is_file_path(rel) && rel.rsplit('.').next().is_some_and(|ext| OK.contains(&ext))
-}
-
-/// Where a posted file lives: the shared folder, or the device's cache without one.
-pub fn image_file(data_dir: &Path, workspace: &str, folder: Option<&Path>, rel: &str) -> Result<PathBuf, String> {
-    if !is_file_path(rel) {
-        return Err(format!("Not a file path: {rel}"));
-    }
-    match folder {
-        Some(f) => safe_join(f, rel),
-        None => Ok(cache_file(data_dir, workspace)?.parent().unwrap().join(rel)),
-    }
 }
 
 pub fn save_image(path: &Path, bytes: &[u8]) -> Result<(), String> {

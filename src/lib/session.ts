@@ -8,6 +8,7 @@ import { dmKey, newWorkspaceKey, open, relayRoom, seal, signHello } from "./enve
 import type { KeyGrant } from "./keys";
 import { keyDraft, latestKeyEvent, openGrant } from "./keys.js";
 import { relayKeyOf } from "./account.js";
+import { startPages } from "./pagesSync.js";
 import { AGENTS_MD, folderPath, FORMAT_VERSION, isHistoryFile, manifestText, parseManifest } from "./folder.js";
 import type { WorkspaceView } from "./state";
 import { buildView, personOf } from "./state.js";
@@ -43,6 +44,7 @@ export class Session {
   private stopped = false;
   private ready = false;
   private stopWatch: (() => void) | null = null;
+  private stopPages: (() => void) | null = null;
   /** The account service's key on this relay: checks who signed in as whom. */
   relayKey: string | null = null;
 
@@ -128,10 +130,11 @@ export class Session {
     });
     const loaded: AtriumEvent[] = parseLines(await backend.readCache(config.id));
     if (config.folder) {
-      void this.updateFolderFormat(config.folder);
+      await this.updateFolderFormat(config.folder);
       for (const f of await backend.readHistory(config.folder)) loaded.push(...parseLines(f.text));
       this.stopWatch = backend.on("folder-changed", (payload) => void this.onFolderChanged(payload));
       await backend.watchFolder(config.folder);
+      this.stopPages = startPages(backend, this, config.folder);
     }
     this.add(loaded, false);
     this.emit(null);
@@ -139,8 +142,14 @@ export class Session {
     this.connect();
   }
 
-  /** A folder written by an older Atrium gets the current AGENTS.md. */
+  /** A folder written by an older Atrium: move this computer's record into
+   *  atrium-data/ and write the current AGENTS.md. */
   private async updateFolderFormat(folder: string) {
+    try {
+      await this.backend.migrateFolder(folder);
+    } catch (e) {
+      console.warn("Couldn't move this computer's history into atrium-data/", e);
+    }
     try {
       const m = parseManifest(await this.backend.readText(folder, "atrium.json"));
       if (!m || m.id !== this.config.id || (m.format ?? 0) >= FORMAT_VERSION) return;
@@ -320,6 +329,7 @@ export class Session {
     if (this.retryTimer) clearTimeout(this.retryTimer);
     if (this.keyTimer) clearTimeout(this.keyTimer);
     this.stopWatch?.();
+    this.stopPages?.();
     this.socket?.close();
     this.listeners.clear();
   }
