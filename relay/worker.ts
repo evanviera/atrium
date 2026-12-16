@@ -124,7 +124,8 @@ export class AccountService implements DurableObject {
       async send(to, subject, text) {
         const res = await fetch("https://api.resend.com/emails", {
           method: "POST",
-          headers: { authorization: `Bearer ${resend}`, "content-type": "application/json" },
+          // Resend rejects requests with no User-Agent (403 error 1010), and Workers send none.
+          headers: { authorization: `Bearer ${resend}`, "content-type": "application/json", "user-agent": "atrium-relay/1.0" },
           body: JSON.stringify({ from: from ?? "Atrium <sign-in@forme.md>", to: [to], subject, text })
         });
         if (!res.ok) {
