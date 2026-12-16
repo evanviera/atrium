@@ -180,3 +180,72 @@
   overflow-y: auto;
   border-left: 1px solid var(--ui-border-soft);
 }
+
+/* File cards (documents, zips...) and file attachments in the composer */
+.message-files {
+  display: grid;
+  gap: var(--ui-space-3);
+  max-width: 480px;
+  margin-top: var(--ui-space-3);
+}
+
+.file-card {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-4);
+  padding: var(--ui-space-4) var(--ui-space-5);
+  background: var(--ui-surface-1);
+  border: 1px solid var(--ui-border-soft);
+  border-radius: var(--ui-radius-lg);
+}
+
+.file-ext {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+  background: var(--ui-surface-2);
+  border-radius: var(--ui-radius-sm);
+}
+
+.file-body {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.file-name {
+  overflow: hidden;
+  color: var(--ui-text-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file-size {
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-sm);
+}
+
+.attachment.file {
+  display: grid;
+  place-items: center;
+  padding: var(--ui-space-3);
+  background: var(--ui-surface-2);
+  border: 1px solid var(--ui-border-soft);
+  border-radius: var(--ui-radius-sm);
+}
+
+.attachment-name {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-xs);
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}

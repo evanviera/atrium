@@ -7,6 +7,7 @@ import { ago, clock } from "../lib/time.js";
 import { Avatar } from "./Avatar.js";
 import { Composer } from "./Composer.js";
 import { MessageImages } from "./MessageImages.js";
+import { MessageFiles } from "./MessageFiles.js";
 import type { FormeLinkTools } from "./LinkPreviews";
 import { LinkPreviews } from "./LinkPreviews.js";
 import type { ImageRef } from "../lib/images";
@@ -30,6 +31,12 @@ interface Props {
   onReact(m: Message, emoji: string): void;
   onMarkup?(m: Message, img: ImageRef, src: string, marks: Mark[]): void;
   linkTools?: FormeLinkTools;
+  /** Unsent reply text is kept under this key. */
+  replyDraft?: string;
+  saved?: { id: string }[];
+  onSave?(m: Message): void;
+  onCopyLink?(m: Message): void;
+  onOpenFile?(path: string, reveal?: boolean): void;
 }
 
 export function MessageItem(props: Props) {
@@ -39,6 +46,8 @@ export function MessageItem(props: Props) {
   const text = m.via === "limn" ? noticeText(m.text) : m.text;
   const [picker, setPicker] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const isSaved = !!props.saved?.some((x) => x.id === m.id);
   const name = displayName(view, m.author);
   const mine = m.author === me;
   const isReply = !!m.replyTo;
@@ -69,6 +78,7 @@ export function MessageItem(props: Props) {
               </div>
             )}
             {props.linkTools && m.text && <LinkPreviews text={m.text} tools={props.linkTools} />}
+            {m.files.length > 0 && props.onOpenFile && <MessageFiles files={m.files} onOpen={props.onOpenFile} />}
             {m.images.length > 0 && <MessageImages images={m.images} markup={m.markup} imageUrl={imageUrl} onMarkup={props.onMarkup && ((img, src, marks) => props.onMarkup!(m, img, src, marks))} />}
           </>
         )}
@@ -101,7 +111,7 @@ export function MessageItem(props: Props) {
                 <MessageItem key={r.id} {...props} m={r} grouped={false} threadOpen={false} onToggleThread={undefined} onReply={undefined} />
               )
             )}
-            {onReply && <Composer people={people} placeholder="Reply…" autoFocus={live.length === 0} onSend={onReply} images compact />}
+            {onReply && <Composer people={people} placeholder="Reply…" autoFocus={live.length === 0} onSend={onReply} images compact draft={props.replyDraft} />}
           </div>
         )}
       </div>
@@ -113,6 +123,25 @@ export function MessageItem(props: Props) {
           {!isReply && (
             <button className="icon-btn" onClick={() => onToggleThread?.()} aria-label="Reply in thread" title="Reply">
               ↩
+            </button>
+          )}
+          {props.onSave && (
+            <button className={`icon-btn${isSaved ? " on" : ""}`} onClick={() => props.onSave!(m)} aria-label={isSaved ? "Remove from saved" : "Save for later"} title={isSaved ? "Saved" : "Save for later"} aria-pressed={isSaved}>
+              {isSaved ? "▪" : "▫"}
+            </button>
+          )}
+          {props.onCopyLink && (
+            <button
+              className="icon-btn"
+              onClick={() => {
+                props.onCopyLink!(m);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1500);
+              }}
+              aria-label="Copy link"
+              title={copied ? "Link copied" : "Copy link"}
+            >
+              {copied ? "✓" : "⧉"}
             </button>
           )}
           {mine && !m.via && (

@@ -136,6 +136,10 @@
   font-weight: var(--ui-weight-semibold);
 }
 
+.nav-item.muted:not(.active) .nav-label {
+  opacity: 0.55;
+}
+
 .nav-glyph {
   width: 16px;
   color: var(--chrome-muted);

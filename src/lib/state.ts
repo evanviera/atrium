@@ -2,6 +2,8 @@ import type { AtriumEvent } from "./events";
 import { isDm, tag, tagsOf, WORKSPACE_ROOM } from "./events.js";
 import type { ImageRef } from "./images";
 import { parseImageTags } from "./images.js";
+import type { FileRef } from "./files";
+import { parseFileTags } from "./files.js";
 import type { Members } from "./members";
 import { guessOwner, resolveMembers, stillCounts } from "./members.js";
 import type { Markup } from "./markup";
@@ -48,6 +50,8 @@ export interface Message {
   deleted: boolean;
   mentions: string[];
   images: ImageRef[];
+  /** Other files (documents, zips...). */
+  files: FileRef[];
   /** Drawings over images in this message (Snapback-style markup). */
   markup: Markup[];
   reactions: Reaction[];
@@ -220,7 +224,7 @@ export function buildView(events: Iterable<AtriumEvent>, owner: string | null = 
         // A DM only counts if its author is one of the room's two people.
         if (isDm(e.room) && !e.room.split(":").slice(1).includes(who(e))) break;
         const replyTo = tag(e, "reply");
-        const m: Message = { id: e.id, room: e.room, author: who(e), at: e.at, text: e.content, edited: false, deleted: false, mentions: tagsOf(e, "p"), images: parseImageTags(e.tags), markup: parseMarkupTags(e.tags), reactions: [], replies: [], replyTo, via: tag(e, "via") === "limn" ? "limn" : undefined };
+        const m: Message = { id: e.id, room: e.room, author: who(e), at: e.at, text: e.content, edited: false, deleted: false, mentions: tagsOf(e, "p"), images: parseImageTags(e.tags), files: parseFileTags(e.tags), markup: parseMarkupTags(e.tags), reactions: [], replies: [], replyTo, via: tag(e, "via") === "limn" ? "limn" : undefined };
         messages.set(e.id, m);
         order.push(m);
         break;
@@ -255,6 +259,7 @@ export function buildView(events: Iterable<AtriumEvent>, owner: string | null = 
       m.deleted = true;
       m.text = "";
       m.images = [];
+      m.files = [];
       m.markup = [];
       m.reactions = [];
     }

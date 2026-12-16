@@ -61,7 +61,12 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
             &item(app, "atrium:search", "Search…", Some("CmdOrCtrl+F"))?,
         ],
     )?;
-    let view_menu = Submenu::with_items(app, "View", true, &[&item(app, "atrium:catch-up", "Catch Up", Some("CmdOrCtrl+Shift+K"))?, &PredefinedMenuItem::fullscreen(app, None)?])?;
+    let view_menu = Submenu::with_items(app, "View", true, &[
+            &item(app, "atrium:jump", "Jump To…", Some("CmdOrCtrl+K"))?,
+            &item(app, "atrium:catch-up", "Catch Up", Some("CmdOrCtrl+Shift+K"))?,
+            &item(app, "atrium:saved", "Saved", Some("CmdOrCtrl+Shift+S"))?,
+            &PredefinedMenuItem::fullscreen(app, None)?,
+        ])?;
     let window_menu = Submenu::with_items(app, "Window", true, &[&PredefinedMenuItem::minimize(app, None)?, &PredefinedMenuItem::maximize(app, None)?])?;
     Menu::with_items(app, &[&app_menu, &file_menu, &edit_menu, &view_menu, &window_menu])
 }

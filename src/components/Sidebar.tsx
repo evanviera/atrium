@@ -60,6 +60,15 @@ export function Sidebar({ ws, config, workspaces, room, onRoom, onNewChannel, on
         <span className="nav-label">Search</span>
       </button>
 
+      {ws.saved.length > 0 && (
+        <button className={`nav-item${room === "saved" ? " active" : ""}`} onClick={() => onRoom("saved")} title="Saved (⇧⌘S)">
+          <span className="nav-glyph" aria-hidden>
+            ▫
+          </span>
+          <span className="nav-label">Saved</span>
+        </button>
+      )}
+
       <div className="nav-section">
         <span className="nav-heading">Channels</span>
         {channels.length < MAX_CHANNELS && (
@@ -69,7 +78,7 @@ export function Sidebar({ ws, config, workspaces, room, onRoom, onNewChannel, on
         )}
       </div>
       {channels.map((c) => (
-        <button key={c.id} className={`nav-item${room === c.id ? " active" : ""}${isUnread(c.id) ? " unread" : ""}`} onClick={() => onRoom(c.id)}>
+        <button key={c.id} className={`nav-item${room === c.id ? " active" : ""}${isUnread(c.id) ? " unread" : ""}${ws.muted.has(c.id) ? " muted" : ""}`} onClick={() => onRoom(c.id)} title={ws.muted.has(c.id) ? "Muted" : undefined}>
           <span className="nav-glyph" aria-hidden>
             #
           </span>

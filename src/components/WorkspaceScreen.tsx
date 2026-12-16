@@ -19,6 +19,9 @@ import { rememberWorkspace } from "../lib/account.js";
 import { JoinWaiting } from "./JoinWaiting.js";
 import { useLobbyHost } from "./useLobby.js";
 import { usePairing } from "./usePairing.js";
+import { QuickSwitcher } from "./QuickSwitcher.js";
+import { SavedView } from "./SavedView.js";
+import type { MessageLink } from "../lib/messageLinks";
 
 interface Props {
   backend: Backend;
@@ -29,6 +32,8 @@ interface Props {
   workspaces: WorkspaceConfig[];
   prefs: Prefs;
   setPrefs(p: Prefs): void;
+  /** A message link to open in this workspace. */
+  jump?: (MessageLink & { n: number }) | null;
   onSwitch(id: string): void;
   onAddWorkspace(): void;
   onUpdate(patch: Partial<WorkspaceConfig>): void;
@@ -37,6 +42,7 @@ interface Props {
 
 export const CATCH_UP = "catch-up";
 export const SEARCH = "search";
+export const SAVED = "saved";
 
 export function WorkspaceScreen(props: Props) {
   const { config, secret, account, onUpdate, onLeave } = props;
@@ -45,16 +51,16 @@ export function WorkspaceScreen(props: Props) {
   return <OpenWorkspace {...props} />;
 }
 
-function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces, prefs, setPrefs, onSwitch, onAddWorkspace, onUpdate, onLeave }: Props) {
+function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces, prefs, setPrefs, jump, onSwitch, onAddWorkspace, onUpdate, onLeave }: Props) {
   const roomKey = `atrium:room:${config.id}`;
   const [room, setRoomState] = useState<string>(() => localStorage.getItem(roomKey) ?? "general");
-  const [dialog, setDialog] = useState<"settings" | "channel" | "dm" | null>(null);
+  const [dialog, setDialog] = useState<"settings" | "channel" | "dm" | "switch" | null>(null);
   const [focus, setFocus] = useState<{ id: string; threadOf?: string; n: number } | null>(null);
   const ws = useWorkspace(
     backend,
     config,
     secret,
-    prefs.notify,
+    prefs,
     room,
     (seq) => onUpdate({ relaySeq: seq }),
     (linkTokens) => onUpdate({ linkTokens }),
@@ -71,6 +77,16 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
     setRoomState(r);
     setFocus(null);
   };
+  const openAt = (r: string, id: string, threadOf?: string) => {
+    setRoom(r);
+    setFocus({ id, threadOf, n: Date.now() });
+  };
+
+  // A message link: go to its room and show it.
+  useEffect(() => {
+    if (jump) openAt(jump.room, jump.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jump?.n]);
 
   // First run: send your name, and in a new workspace make #general.
   useEffect(() => {
@@ -114,12 +130,18 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
         e.preventDefault();
         setRoom(SEARCH);
       }
+      if (e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setDialog("switch");
+      }
     };
     window.addEventListener("keydown", onKey);
     const offMenu = backend.on("menu", (cmd) => {
       if (cmd === "settings") setDialog("settings");
       if (cmd === "catch-up") setRoom(CATCH_UP);
       if (cmd === "search") setRoom(SEARCH);
+      if (cmd === "saved") setRoom(SAVED);
+      if (cmd === "jump") setDialog("switch");
       if (cmd === "new-channel") setDialog("channel");
       if (cmd === "new-dm") setDialog("dm");
     });
@@ -147,10 +169,10 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
 
   const people = useMemo(() => [...view.profiles.values()].sort((a, b) => a.name.localeCompare(b.name)), [view.profiles]);
   const channel = view.channels.find((c) => c.id === room && !c.archived);
-  const validRoom = room === CATCH_UP || room === SEARCH || !!channel || (isDm(room) && room.split(":").includes(me));
+  const validRoom = room === CATCH_UP || room === SEARCH || room === SAVED || !!channel || (isDm(room) && room.split(":").includes(me));
   const activeRoom = validRoom ? room : view.channels.find((c) => !c.archived)?.id ?? CATCH_UP;
 
-  const title = channel ? `# ${channel.name}` : isDm(activeRoom) ? displayName(view, dmPeer(activeRoom, me)) : activeRoom === SEARCH ? "Search" : "Catch up";
+  const title = channel ? `# ${channel.name}` : isDm(activeRoom) ? displayName(view, dmPeer(activeRoom, me)) : activeRoom === SEARCH ? "Search" : activeRoom === SAVED ? "Saved" : "Catch up";
 
   const createChannel = async (name: string, purpose: string) => {
     let id = slugify(name);
@@ -185,13 +207,9 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
         ) : activeRoom === CATCH_UP ? (
           <CatchUp ws={ws} onOpen={setRoom} />
         ) : activeRoom === SEARCH ? (
-          <SearchView
-            ws={ws}
-            onOpen={(r, id, threadOf) => {
-              setRoom(r);
-              setFocus({ id, threadOf, n: Date.now() });
-            }}
-          />
+          <SearchView ws={ws} onOpen={openAt} />
+        ) : activeRoom === SAVED ? (
+          <SavedView ws={ws} onOpen={openAt} />
         ) : (
           <RoomView key={activeRoom} ws={ws} room={activeRoom} channel={channel} people={people} title={title} focus={focus} linkTools={linkTools} />
         )}
@@ -209,6 +227,16 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
           account={account}
           onAccount={onAccount}
           secret={secret}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "switch" && (
+        <QuickSwitcher
+          ws={ws}
+          onPick={(r) => {
+            setRoom(r);
+            setDialog(null);
+          }}
           onClose={() => setDialog(null)}
         />
       )}

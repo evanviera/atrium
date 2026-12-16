@@ -16,7 +16,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 struct AppState {
     config_dir: PathBuf,
@@ -27,6 +27,8 @@ struct AppState {
     /// First 12 hex of this device's public key: the name of its files.
     device: String,
     watcher: Mutex<Option<watch::FolderWatcher>>,
+    /// An `atrium://` link that arrived before the window asked for it.
+    pending_link: Mutex<Option<String>>,
 }
 
 #[derive(Serialize)]
@@ -169,6 +171,30 @@ async fn load_file(app: AppHandle, workspace: String, folder: Option<String>, pa
     .await?
 }
 
+/// Open a posted file in its app (documents, pictures, media) or, for
+/// anything that could run, show it in Finder or Explorer instead.
+#[tauri::command]
+fn open_file(state: State<AppState>, workspace: String, folder: Option<String>, path: String, reveal: bool) -> Result<(), String> {
+    let file = store::image_file(&state.data_dir, &workspace, folder.as_deref().map(std::path::Path::new), &path)?;
+    if !file.exists() {
+        return Err("That file isn't on this computer yet.".into());
+    }
+    if !reveal && store::is_openable_file(&path) {
+        return open::that_detached(&file).map_err(|e| e.to_string());
+    }
+    reveal_in_files(&file)
+}
+
+fn reveal_in_files(file: &std::path::Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let r = std::process::Command::new("open").arg("-R").arg(file).spawn();
+    #[cfg(target_os = "windows")]
+    let r = std::process::Command::new("explorer").arg(format!("/select,{}", file.display())).spawn();
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let r = std::process::Command::new("xdg-open").arg(file.parent().unwrap_or(file)).spawn();
+    r.map(|_| ()).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 fn reveal_folder(folder: String) -> Result<(), String> {
     open::that_detached(folder).map_err(|e| e.to_string())
@@ -180,7 +206,7 @@ pub fn is_openable_link(url: &str) -> bool {
     let lower = url.to_ascii_lowercase();
     url.len() <= 2048
         && !url.chars().any(|c| c.is_control() || c.is_whitespace())
-        && ["https://", "http://", "mailto:", "limn://", "locus://"].iter().any(|p| lower.starts_with(p))
+        && ["https://", "http://", "mailto:", "limn://", "locus://", "atrium://"].iter().any(|p| lower.starts_with(p))
 }
 
 #[tauri::command]
@@ -217,6 +243,28 @@ fn locus_board(state: State<AppState>, id: String, folder: Option<String>) -> Op
     locus::preview(&state.pairing_dir, &id, folder.as_deref().unwrap_or(""))
 }
 
+/// An `atrium://message/...` link from outside: bring the window up and tell it.
+fn handle_link(app: &AppHandle, url: &str) {
+    if !url.starts_with("atrium://") || url.len() > 2048 {
+        return;
+    }
+    if let Some(state) = app.try_state::<AppState>() {
+        *state.pending_link.lock().unwrap() = Some(url.to_string());
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        let _ = app.emit_to("main", "open-link", url.to_string());
+    }
+}
+
+/// The link Atrium was opened with, once.
+#[tauri::command]
+fn take_link(state: State<AppState>) -> Option<String> {
+    state.pending_link.lock().unwrap().take()
+}
+
 #[tauri::command]
 fn restart_app(app: AppHandle) {
     app.restart();
@@ -224,7 +272,19 @@ fn restart_app(app: AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    // First, so a link opened while Atrium runs goes to this copy (Windows and
+    // Linux hand it to a second process as an argument).
+    #[cfg(desktop)]
+    {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            for arg in argv.iter().skip(1).filter(|a| a.starts_with("atrium://")) {
+                handle_link(app, arg);
+            }
+        }));
+    }
+    builder
+        .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
@@ -233,7 +293,23 @@ pub fn run() {
             let pairing_dir = app.path().data_dir()?.join("Forme");
             let secret = store::device_secret(&config_dir).map_err(|e| Box::<dyn std::error::Error>::from(e))?;
             let device = device_of(&secret).map_err(|e| Box::<dyn std::error::Error>::from(e))?;
-            app.manage(AppState { config_dir, data_dir, pairing_dir, secret, device, watcher: Mutex::new(None) });
+            app.manage(AppState { config_dir, data_dir, pairing_dir, secret, device, watcher: Mutex::new(None), pending_link: Mutex::new(None) });
+            // macOS hands links to the running app as Apple events.
+            #[cfg(desktop)]
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                let handle = app.handle().clone();
+                app.deep_link().on_open_url(move |event| {
+                    for url in event.urls() {
+                        handle_link(&handle, url.as_str());
+                    }
+                });
+                if let Ok(Some(urls)) = app.deep_link().get_current() {
+                    for url in urls {
+                        handle_link(app.handle(), url.as_str());
+                    }
+                }
+            }
             Ok(())
         })
         .menu(menu::build)
@@ -254,12 +330,14 @@ pub fn run() {
             save_file,
             load_file,
             reveal_folder,
+            open_file,
             open_link,
             pairing_card,
             write_pairing_card,
             pairing_notes,
             pairing_note_done,
             locus_board,
+            take_link,
             restart_app
         ])
         .run(tauri::generate_context!())

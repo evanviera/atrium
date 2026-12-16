@@ -86,9 +86,8 @@ fn cache_ids_are_checked() {
 fn images_are_named_by_hash_and_never_overwritten() {
     let dir = tempfile::tempdir().unwrap();
     let rel = format!("files/{}.png", "a".repeat(64));
-    assert!(is_image_path(&rel));
-    assert!(!is_image_path("files/../x.png"));
-    assert!(!is_image_path(&format!("files/{}.exe", "a".repeat(64))));
+    assert!(is_file_path(&rel));
+    assert!(!is_file_path("files/../x.png"));
     let in_folder = image_file(dir.path(), "ws1", Some(dir.path()), &rel).unwrap();
     save_image(&in_folder, b"one").unwrap();
     save_image(&in_folder, b"two").unwrap();
@@ -178,4 +177,20 @@ fn locus_board_previews() {
     assert_eq!(locus::preview(pair.path(), "bad id!", ""), None);
     std::fs::write(root.join(".locus/id.json"), "{\"id\":\"board_other0000000000\"}").unwrap();
     assert_eq!(locus::preview(pair.path(), id, ""), None);
+}
+
+#[test]
+fn any_file_is_named_by_hash_but_only_documents_open() {
+    use crate::store::{is_file_path, is_openable_file};
+    let h = "a".repeat(64);
+    assert!(is_file_path(&format!("files/{h}.pdf")));
+    assert!(is_file_path(&format!("files/{h}.exe")));
+    assert!(!is_file_path(&format!("files/{h}.EXE")));
+    assert!(!is_file_path(&format!("files/{h}")));
+    assert!(!is_file_path(&format!("files/{h}.a/b")));
+    assert!(!is_file_path("files/abc.pdf"));
+    assert!(is_openable_file(&format!("files/{h}.pdf")));
+    assert!(!is_openable_file(&format!("files/{h}.exe")));
+    assert!(!is_openable_file(&format!("files/{h}.app")));
+    assert!(!is_openable_file(&format!("files/{h}.html")));
 }

@@ -155,8 +155,16 @@
   cursor: pointer;
 }
 
-.people-list button:hover {
+.people-list button:hover,
+.people-list button.active {
   background: var(--ui-surface-hover);
+}
+
+.switch-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: var(--ui-size-avatar-small);
+  color: var(--ui-text-faint);
 }
 
 /* Welcome */
@@ -245,4 +253,16 @@
 .member-actions {
   display: flex;
   gap: var(--ui-space-2);
+}
+
+.quiet-hours {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-4);
+  margin: var(--ui-space-2) 0 var(--ui-space-3) var(--ui-space-7);
+}
+
+.quiet-hours input[type="time"] {
+  width: auto;
+  height: 28px;
 }

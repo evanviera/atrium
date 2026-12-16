@@ -35,6 +35,9 @@
     ]
   },
   "plugins": {
+    "deep-link": {
+      "desktop": { "schemes": ["atrium"] }
+    },
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDk2MzkyRTU5NkY5ODQzNTkKUldSWlE1aHZXUzQ1bHIxQll3QmJ0bVFuaVBRVU51TWhCcHk4a250aHVkQjNWVnRETndobzBHREwK",
       "endpoints": [

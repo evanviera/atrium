@@ -3,9 +3,13 @@ import type { WorkspaceState } from "./useWorkspace";
 import type { Channel, Message, Profile } from "../lib/state";
 import { findMentions } from "../lib/state.js";
 import { dayLabel, sameDay } from "../lib/time.js";
-import { loadOpenThreads, saveOpenThreads } from "../lib/prefs.js";
+import { draftKey, loadOpenThreads, saveOpenThreads } from "../lib/prefs.js";
+import { messageLink, threadOf } from "../lib/messageLinks.js";
+import { WORKSPACE_ROOM } from "../lib/events.js";
+import { RoomHeader } from "./RoomHeader.js";
 import { MessageItem } from "./MessageItem.js";
-import { imageTag, prepareImage } from "../lib/images.js";
+import { extOf, imageTag, prepareImage } from "../lib/images.js";
+import { filePath, fileTag, prepareFile } from "../lib/files.js";
 import { Composer } from "./Composer.js";
 import { NowLine } from "./NowLine.js";
 import { MarkupEditor } from "./MarkupEditor.js";
@@ -46,9 +50,31 @@ export function RoomView({ ws, room, channel, people, title, focus, linkTools }:
     });
   };
 
+  const [newHidden, setNewHidden] = useState(false);
+  const jumpToNew = () => {
+    stuck.current = false;
+    listRef.current?.querySelector(".new-divider")?.scrollIntoView({ block: "start" });
+  };
+  // Opening a room with something new: start at the first message you haven't seen.
+  useLayoutEffect(() => {
+    if (focus || !listRef.current?.querySelector(".new-divider")) return;
+    jumpToNew();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // While the line is scrolled out of sight above, offer a way back to it.
+  useEffect(() => {
+    const list = listRef.current;
+    const line = list?.querySelector(".new-divider");
+    if (!list || !line) return;
+    const io = new IntersectionObserver(([e]) => setNewHidden(!e.isIntersecting && e.boundingClientRect.top < (e.rootBounds?.top ?? 0)), { root: list });
+    io.observe(line);
+    return () => io.disconnect();
+  });
+
   useEffect(() => {
     if (!focus) return;
-    if (focus.threadOf) toggleThread(focus.threadOf, true);
+    const parent = focus.threadOf ?? threadOf(view, room, focus.id);
+    if (parent) toggleThread(parent, true);
     stuck.current = false;
     requestAnimationFrame(() => {
       const el = listRef.current?.querySelector(`[data-id="${focus.id}"]`);
@@ -75,11 +101,17 @@ export function RoomView({ ws, room, channel, people, title, focus, linkTools }:
   const send = async (text: string, files: File[], replyTo?: string) => {
     const tags: string[][] = [];
     if (replyTo) tags.push(["reply", replyTo]);
-    // Save each full image first; the message carries its hash and a preview.
+    // Save each file first; the message carries its hash (and, for images, a preview).
     for (const file of files) {
-      const { ref, bytes } = await prepareImage(file);
-      await ws.saveImage(ref, bytes);
-      tags.push(imageTag(ref));
+      if (extOf(file)) {
+        const { ref, bytes } = await prepareImage(file);
+        await ws.saveImage(ref, bytes);
+        tags.push(imageTag(ref));
+      } else {
+        const { ref, bytes } = await prepareFile(file);
+        await ws.saveFile(filePath(ref), bytes);
+        tags.push(fileTag(ref));
+      }
     }
     for (const p of findMentions(text, people)) tags.push(["p", p]);
     stuck.current = true;
@@ -112,18 +144,28 @@ export function RoomView({ ws, room, channel, people, title, focus, linkTools }:
     void publish({ kind: "react", room, content: emoji, tags: mine ? [["e", m.id], ["off", "1"]] : [["e", m.id]] });
   };
 
+  const copyLink = (m: Message) => void navigator.clipboard?.writeText(messageLink({ workspace: ws.id, room, id: m.id }));
+
+  const describe = (text: string) => {
+    if (!channel) return;
+    const tags = [["c", channel.id], ["name", channel.name]];
+    if (channel.archived) tags.push(["archived", "1"]);
+    void publish({ kind: "channel", room: WORKSPACE_ROOM, tags, content: text });
+  };
+
   const placeholder = channel ? `Message #${channel.name}` : `Message ${title}`;
   let shownDivider = false;
 
   return (
     <section className="room">
-      <header className="room-head">
-        <div className="room-title">
-          <h1>{title}</h1>
-          {channel?.purpose && <p className="room-purpose">{channel.purpose}</p>}
-        </div>
-      </header>
+      <RoomHeader title={title} channel={channel} muted={ws.muted.has(room)} onMute={() => ws.toggleMute(room)} onDescribe={describe} />
       {channel && <NowLine now={view.now.get(room)} view={view} onSet={(text) => void publish({ kind: "now", room, content: text })} />}
+      <div className="messages-wrap">
+      {newHidden && (
+        <button className="btn small jump-new" onClick={jumpToNew}>
+          New since you left ↑
+        </button>
+      )}
       <div className="messages" ref={listRef} role="log" aria-live="polite" aria-label={`Messages in ${title}`}>
         {messages.length === 0 && <p className="empty">{channel ? `This is the start of #${channel.name}.` : "This is the start of your conversation."}</p>}
         {messages.map((m, i) => {
@@ -150,20 +192,26 @@ export function RoomView({ ws, room, channel, people, title, focus, linkTools }:
                 threadOpen={openThreads.has(m.id)}
                 onToggleThread={() => toggleThread(m.id)}
                 onReply={(text, files) => send(text, files, m.id)}
+                replyDraft={draftKey(ws.id, room, m.id)}
+                saved={ws.saved}
+                onSave={(msg) => ws.toggleSaved(room, msg.id)}
+                onCopyLink={copyLink}
                 onEdit={setEditing}
                 onSaveEdit={edit}
                 onDelete={remove}
                 onReact={react}
                 onMarkup={(msg, img, src, marks) => setMarking({ m: msg, img, src, marks })}
                 imageUrl={ws.imageUrl}
+                onOpenFile={ws.openFile}
                 linkTools={linkTools}
               />
             </div>
           );
         })}
       </div>
+      </div>
       {marking && <MarkupEditor img={marking.img} src={marking.src} initial={marking.marks} onPost={postMarkup} onCancel={() => setMarking(null)} />}
-      <Composer people={people} placeholder={placeholder} onSend={(t, files) => send(t, files)} images autoFocus onEditLast={() => {
+      <Composer key={room} people={people} placeholder={placeholder} draft={draftKey(ws.id, room)} onSend={(t, files) => send(t, files)} images autoFocus onEditLast={() => {
         const mine = [...messages].reverse().find((m) => m.author === me && !m.deleted);
         if (mine) setEditing(mine.id);
       }} />

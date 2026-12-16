@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Profile } from "../lib/state";
 import { extOf, MAX_IMAGES } from "../lib/images.js";
+import { MAX_FILE_BYTES } from "../lib/files.js";
+import { loadDraft, saveDraft } from "../lib/prefs.js";
 
 interface Props {
   people: Profile[];
   placeholder: string;
   onSend(text: string, images: File[]): Promise<void>;
-  /** Allow attaching images (paste, drop or the + button). Off while editing. */
+  /** Allow attaching images and files (paste, drop or the + button). Off while editing. */
   images?: boolean;
   onCancel?: () => void;
   /** Up arrow in an empty composer edits your last message. */
@@ -15,12 +17,19 @@ interface Props {
   autoFocus?: boolean;
   compact?: boolean;
   saveLabel?: string;
+  /** Keep unsent text under this key (prefs.draftKey), across switching rooms and restarts. */
+  draft?: string;
 }
 
 /** Enter sends, Shift+Enter adds a line, @ suggests people, Esc cancels an edit. */
-export function Composer({ people, placeholder, onSend, onCancel, onEditLast, initial = "", autoFocus, compact, saveLabel, images: allowImages }: Props) {
-  const [text, setText] = useState(initial);
-  const [files, setFiles] = useState<{ file: File; url: string }[]>([]);
+export function Composer({ people, placeholder, onSend, onCancel, onEditLast, initial = "", autoFocus, compact, saveLabel, images: allowImages, draft }: Props) {
+  const [text, setTextState] = useState(() => initial || (draft ? loadDraft(draft) : ""));
+  const setText = (t: string) => {
+    setTextState(t);
+    if (draft) saveDraft(draft, t);
+  };
+  /** Attachments; images get a preview URL, other files show their name. */
+  const [files, setFiles] = useState<{ file: File; url: string | null; key: string }[]>([]);
   const [note, setNote] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const pickRef = useRef<HTMLInputElement>(null);
@@ -29,21 +38,21 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
     if (!allowImages) return;
     const ok: File[] = [];
     for (const f of list) {
-      if (extOf(f)) ok.push(f);
-      else setNote(`${f.name || "That file"} isn't an image. Atrium posts PNG, JPEG, GIF and WebP.`);
+      if (f.size > MAX_FILE_BYTES) setNote(`${f.name || "That file"} is over 100 MB. Share a link to it instead.`);
+      else ok.push(f);
     }
     if (ok.length) setNote(null);
-    setFiles((cur) => [...cur, ...ok.map((file) => ({ file, url: URL.createObjectURL(file) }))].slice(0, MAX_IMAGES));
+    setFiles((cur) => [...cur, ...ok.map((file) => ({ file, url: extOf(file) ? URL.createObjectURL(file) : null, key: `${file.name}:${file.size}:${Math.random()}` }))].slice(0, MAX_IMAGES));
     ref.current?.focus();
   };
 
   const removeFile = (i: number) =>
     setFiles((cur) => {
-      URL.revokeObjectURL(cur[i].url);
+      if (cur[i].url) URL.revokeObjectURL(cur[i].url!);
       return cur.filter((_, k) => k !== i);
     });
   const [pick, setPick] = useState(0);
-  const [caret, setCaret] = useState(initial.length);
+  const [caret, setCaret] = useState(text.length);
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useLayoutEffect(() => {
@@ -54,7 +63,10 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
   }, [text]);
 
   useEffect(() => {
-    if (autoFocus) ref.current?.focus();
+    if (!autoFocus || !ref.current) return;
+    ref.current.focus();
+    ref.current.setSelectionRange(ref.current.value.length, ref.current.value.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoFocus]);
 
   const query = /(?:^|\s)@([\p{L}\p{N}._-]*)$/u.exec(text.slice(0, caret))?.[1];
@@ -77,7 +89,7 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
     setFiles([]);
     try {
       await onSend(t, sending.map((f) => f.file));
-      sending.forEach((f) => URL.revokeObjectURL(f.url));
+      sending.forEach((f) => f.url && URL.revokeObjectURL(f.url));
     } catch (e) {
       setText(t);
       setFiles(sending);
@@ -138,8 +150,8 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
       {files.length > 0 && (
         <div className="attachments">
           {files.map((f, i) => (
-            <span className="attachment" key={f.url}>
-              <img src={f.url} alt={f.file.name} />
+            <span className={`attachment${f.url ? "" : " file"}`} key={f.key}>
+              {f.url ? <img src={f.url} alt={f.file.name} /> : <span className="attachment-name">{f.file.name || "File"}</span>}
               <button className="attachment-remove" onClick={() => removeFile(i)} aria-label={`Remove ${f.file.name}`}>
                 ×
               </button>
@@ -151,13 +163,12 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
       <div className="composer-row">
       {allowImages && (
         <>
-          <button className="icon-btn attach" onClick={() => pickRef.current?.click()} aria-label="Add images" title="Add images">
+          <button className="icon-btn attach" onClick={() => pickRef.current?.click()} aria-label="Add images or files" title="Add images or files">
             +
           </button>
           <input
             ref={pickRef}
             type="file"
-            accept="image/png,image/jpeg,image/gif,image/webp"
             multiple
             hidden
             data-testid="image-input"
@@ -182,10 +193,10 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
         onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
         onKeyDown={onKey}
         onPaste={(e) => {
-          const imgs = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
-          if (imgs.length && allowImages) {
+          const pasted = [...e.clipboardData.files];
+          if (pasted.length && allowImages) {
             e.preventDefault();
-            addFiles(imgs);
+            addFiles(pasted);
           }
         }}
       />

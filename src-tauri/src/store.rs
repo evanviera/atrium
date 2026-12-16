@@ -198,17 +198,27 @@ pub fn append_cache(data_dir: &Path, workspace: &str, lines: &[String]) -> Resul
     f.write_all(buf.as_bytes()).map_err(|e| e.to_string())
 }
 
-/// Images: `files/<sha256 hex>.<ext>`. Named by content, so never overwritten.
-pub fn is_image_path(rel: &str) -> bool {
+/// Any posted file: `files/<sha256 hex>.<ext>`, ext lowercase letters and digits.
+pub fn is_file_path(rel: &str) -> bool {
     let Some(name) = rel.strip_prefix("files/") else { return false };
     let Some((hash, ext)) = name.split_once('.') else { return false };
-    is_hex(hash, 64) && matches!(ext, "png" | "jpg" | "gif" | "webp")
+    is_hex(hash, 64) && !ext.is_empty() && ext.len() <= 10 && ext.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
 }
 
-/// Where an image lives: the shared folder, or the device's cache without one.
+/// Files Atrium will hand to their default app. Anything else (apps,
+/// installers, scripts, web pages) is only shown in Finder or Explorer.
+pub fn is_openable_file(rel: &str) -> bool {
+    const OK: &[&str] = &[
+        "pdf", "txt", "md", "csv", "rtf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "key", "pages", "numbers", "odt", "ods", "odp", "png", "jpg", "jpeg", "gif", "webp", "heic", "tif", "tiff",
+        "psd", "ai", "fig", "sketch", "blend", "kra", "procreate", "mp3", "wav", "m4a", "aac", "flac", "mp4", "mov", "m4v", "webm", "zip", "json", "srt", "ttf", "otf", "woff", "woff2",
+    ];
+    is_file_path(rel) && rel.rsplit('.').next().is_some_and(|ext| OK.contains(&ext))
+}
+
+/// Where a posted file lives: the shared folder, or the device's cache without one.
 pub fn image_file(data_dir: &Path, workspace: &str, folder: Option<&Path>, rel: &str) -> Result<PathBuf, String> {
-    if !is_image_path(rel) {
-        return Err(format!("Not an image path: {rel}"));
+    if !is_file_path(rel) {
+        return Err(format!("Not a file path: {rel}"));
     }
     match folder {
         Some(f) => safe_join(f, rel),

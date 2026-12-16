@@ -2,9 +2,10 @@ import type { ReactNode } from "react";
 import type { Profile } from "./state";
 
 // A small, safe subset of Markdown for messages: **bold**, _italic_, `code`,
-// ```blocks```, links and @mentions. Everything else is plain text.
+// ```blocks```, "- " and "1. " lists, links and @mentions. Everything else is
+// plain text.
 
-const INLINE = /(\*\*[^*\n]+\*\*|_[^_\n]+_|`[^`\n]+`|(?:https?|limn|locus):\/\/[^\s<>()]+[^\s<>().,!?;:'"]|@[\p{L}\p{N}][\p{L}\p{N} ._-]{0,40})/gu;
+const INLINE = /(\*\*[^*\n]+\*\*|_[^_\n]+_|`[^`\n]+`|(?:https?|limn|locus|atrium):\/\/[^\s<>()]+[^\s<>().,!?;:'"]|@[\p{L}\p{N}][\p{L}\p{N} ._-]{0,40})/gu;
 
 function mentionName(raw: string, names: string[]): string | null {
   const lower = raw.slice(1).toLowerCase();
@@ -28,7 +29,7 @@ function inline(text: string, people: Profile[], me: string, key: string): React
     if (raw.startsWith("**")) node = <strong key={`${key}-${i}`}>{raw.slice(2, -2)}</strong>;
     else if (raw.startsWith("_")) node = <em key={`${key}-${i}`}>{raw.slice(1, -1)}</em>;
     else if (raw.startsWith("`")) node = <code key={`${key}-${i}`}>{raw.slice(1, -1)}</code>;
-    else if (raw.startsWith("http") || raw.startsWith("limn:") || raw.startsWith("locus:"))
+    else if (raw.startsWith("http") || raw.startsWith("limn:") || raw.startsWith("locus:") || raw.startsWith("atrium:"))
       node = (
         <a key={`${key}-${i}`} href={raw} target="_blank" rel="noreferrer">
           {raw}
@@ -61,6 +62,48 @@ function inline(text: string, people: Profile[], me: string, key: string): React
   return out;
 }
 
+const BULLET = /^\s*[-*•]\s+(.*)$/;
+const NUMBER = /^\s*(\d{1,3})[.)]\s+(.*)$/;
+
+/** Plain text with lists: runs of "- item" or "1. item" lines become lists. */
+function blocks(text: string, people: Profile[], me: string, key: string): ReactNode[] {
+  const lines = text.split("\n");
+  const out: ReactNode[] = [];
+  let plain: string[] = [];
+  const flush = () => {
+    if (!plain.length) return;
+    const t = plain.join("\n");
+    out.push(<span key={`${key}-t${out.length}`}>{inline(t, people, me, `${key}-${out.length}`)}</span>);
+    plain = [];
+  };
+  for (let i = 0; i < lines.length; ) {
+    const numbered = NUMBER.exec(lines[i]);
+    const bullet = !numbered && BULLET.exec(lines[i]);
+    if (!numbered && !bullet) {
+      plain.push(lines[i]);
+      i += 1;
+      continue;
+    }
+    // The line break before a list belongs to the list.
+    if (plain.length && plain[plain.length - 1] === "") plain.pop();
+    flush();
+    const items: string[] = [];
+    const start = numbered ? Number(numbered[1]) : 1;
+    while (i < lines.length) {
+      const m = numbered ? NUMBER.exec(lines[i]) : BULLET.exec(lines[i]);
+      if (!m) break;
+      items.push(numbered ? m[2] : m[1]);
+      i += 1;
+    }
+    const lis = items.map((it, k) => <li key={k}>{inline(it, people, me, `${key}-l${out.length}-${k}`)}</li>);
+    out.push(numbered ? <ol key={`${key}-o${out.length}`} start={start}>{lis}</ol> : <ul key={`${key}-u${out.length}`}>{lis}</ul>);
+    // Skip the line break that ended the list.
+    if (i < lines.length && lines[i] === "" && i + 1 < lines.length) i += 1;
+  }
+  flush();
+  return out;
+}
+
 export function RichText({ text, people, me }: { text: string; people: Profile[]; me: string }) {
   const parts = text.split(/```\n?([\s\S]*?)```/);
   return (
@@ -69,7 +112,7 @@ export function RichText({ text, people, me }: { text: string; people: Profile[]
         idx % 2 === 1 ? (
           <pre key={idx}>{part.replace(/\n$/, "")}</pre>
         ) : (
-          <span key={idx}>{inline(part, people, me, String(idx))}</span>
+          <span key={idx}>{blocks(part, people, me, String(idx))}</span>
         )
       )}
     </>

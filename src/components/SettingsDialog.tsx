@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Backend } from "../ipc";
+import { QuietSettings } from "./QuietSettings.js";
 import type { NotifyLevel, Theme, WorkspaceConfig } from "../types";
 import type { Prefs } from "../lib/prefs";
 import type { WorkspaceState } from "./useWorkspace";
@@ -185,6 +186,7 @@ export function SettingsDialog({ backend, ws, config, prefs, setPrefs, pairedLim
               <span>{label}</span>
             </label>
           ))}
+          <QuietSettings prefs={prefs} setPrefs={setPrefs} />
         </section>
 
         <section aria-label="Limn">

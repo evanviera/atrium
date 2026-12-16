@@ -85,9 +85,16 @@ export function mockBackend(): Backend {
       set("notified", JSON.stringify(list));
     },
     async revealFolder() {},
+    async openFile(_w, _f, path, reveal) {
+      // Recorded for the e2e tests.
+      set("opened", JSON.stringify([...(JSON.parse(get("opened") ?? "[]") as string[]), `${reveal ? "reveal" : "open"}:${path}`]));
+    },
     async openLink(url) {
       // Recorded for the e2e tests.
       set("opened", JSON.stringify([...(JSON.parse(get("opened") ?? "[]") as string[]), url]));
+    },
+    async takeLink() {
+      return null;
     },
     // Forme pairing: the e2e tests play Limn by writing these keys.
     async pairingCard(app) {

@@ -36,7 +36,8 @@ test("mark up an image: it posts in the image's thread and teammates see the dra
   // Ann sees one reply with the drawing over the image.
   await ann.getByRole("button", { name: "1 reply" }).click();
   const reply = ann.locator(".thread [data-testid=message]");
-  await expect(reply).toContainText("1. Tighten this gap");
+  // Pin notes are a numbered list.
+  await expect(reply.locator(".message-text ol li")).toHaveText("Tighten this gap");
   await expect(reply.locator(".markup-overlay path")).toHaveCount(2);
   await expect(reply.locator(".markup-overlay rect")).toHaveCount(1);
   if (process.env.SHOTS) await ann.screenshot({ path: `${process.env.SHOTS}/markup-thread.png` });
