@@ -88,6 +88,21 @@ export function mockBackend(): Backend {
       // Recorded for the e2e tests.
       set("opened", JSON.stringify([...(JSON.parse(get("opened") ?? "[]") as string[]), url]));
     },
+    // Forme pairing: the e2e tests play Limn by writing these keys.
+    async pairingCard(app) {
+      return get(`forme:apps/${app}.json`);
+    },
+    async writePairingCard(text) {
+      set("forme:apps/atrium.json", text);
+    },
+    async pairingNotes() {
+      const names = JSON.parse(get("forme:notes") ?? "[]") as string[];
+      return names.map((name) => ({ name, text: get(`forme:note:${name}`) ?? "" }));
+    },
+    async pairingNoteDone(name) {
+      set("forme:notes", JSON.stringify((JSON.parse(get("forme:notes") ?? "[]") as string[]).filter((n) => n !== name)));
+      localStorage.removeItem(`${P}forme:note:${name}`);
+    },
     on(event, handler) {
       const set = listeners.get(event) ?? new Set();
       listeners.set(event, set);

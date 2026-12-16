@@ -140,4 +140,4 @@ removing members, Snapback markup and Forme link previews. How each works:
 
 ## Not now
 
-No calls or huddles, no bots or app integrations (beyond Forme links), no workflow builder, no AI summaries, no public or cross-company channels, no custom emoji.
+No calls or huddles, no bots or third-party integrations (Forme apps on your computer may post through your own Atrium, as you; see docs/forme-pairing.md), no workflow builder, no AI summaries, no public or cross-company channels, no custom emoji.

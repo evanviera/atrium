@@ -2,6 +2,7 @@ import type { WorkspaceState } from "./useWorkspace";
 import type { Message } from "../lib/state";
 import { displayName } from "../lib/state.js";
 import { dmPeer, isDm } from "../lib/events.js";
+import { noticeText } from "../lib/pairing.js";
 import { RichText } from "../lib/richText.js";
 import { ago } from "../lib/time.js";
 import { Avatar } from "./Avatar.js";
@@ -62,7 +63,7 @@ export function CatchUp({ ws, onOpen }: { ws: WorkspaceState; onOpen(room: strin
                   <span className="message-author">{displayName(view, m.author)}</span>
                   {m.replyTo && <span className="muted"> replied in a thread</span>}
                   <div className="message-text">
-                    {m.text ? <RichText text={m.text} people={people} me={me} /> : <span className="muted">Posted {m.images.length === 1 ? "an image" : `${m.images.length} images`}</span>}
+                    {m.text ? <RichText text={m.via === "limn" ? noticeText(m.text) : m.text} people={people} me={me} /> : <span className="muted">Posted {m.images.length === 1 ? "an image" : `${m.images.length} images`}</span>}
                   </div>
                 </div>
               </div>

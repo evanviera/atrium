@@ -18,6 +18,7 @@ import type { Account } from "../lib/account";
 import { rememberWorkspace } from "../lib/account.js";
 import { JoinWaiting } from "./JoinWaiting.js";
 import { useLobbyHost } from "./useLobby.js";
+import { usePairing } from "./usePairing.js";
 
 interface Props {
   backend: Backend;
@@ -61,6 +62,9 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
   );
   const { view, me, publish } = ws;
   useLobbyHost(ws, config, secret);
+  // Limn on this computer: its vault folders (for previews) and the updates it posts here.
+  const pairedLimn = usePairing(backend, ws, config, workspaces);
+  const limnFolders = useMemo(() => [...new Set([...pairedLimn, ...prefs.limnFolders])], [pairedLimn, prefs.limnFolders]);
 
   const setRoom = (r: string) => {
     localStorage.setItem(roomKey, r);
@@ -129,7 +133,7 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
   const linkTools = useMemo<FormeLinkTools>(
     () => ({
       async loadCard(id) {
-        for (const folder of prefs.limnFolders) {
+        for (const folder of limnFolders) {
           const card = parseLimnCard((await backend.readText(folder, `cards/${id}.md`)) ?? "");
           if (card) return { ...card, ...limnNames(card.boardId ? await backend.readText(folder, `boards/${card.boardId}.json`) : null, card.listId) };
         }
@@ -137,7 +141,7 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
       },
       openLink: (url) => void backend.openLink(url)
     }),
-    [backend, prefs.limnFolders]
+    [backend, limnFolders]
   );
 
   const people = useMemo(() => [...view.profiles.values()].sort((a, b) => a.name.localeCompare(b.name)), [view.profiles]);
@@ -198,6 +202,7 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
           config={config}
           prefs={prefs}
           setPrefs={setPrefs}
+          pairedLimn={pairedLimn}
           onUpdate={onUpdate}
           onLeave={onLeave}
           account={account}

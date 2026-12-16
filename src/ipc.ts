@@ -32,6 +32,14 @@ export interface Backend {
   /** Open a link in the browser, or in the Forme app it belongs to (limn://). */
   openLink(url: string): Promise<void>;
   on(event: "folder-changed" | "menu", handler: (payload: string) => void): () => void;
+  /** Forme pairing (src/lib/pairing.ts): another Forme app's card on this computer. */
+  pairingCard(app: string): Promise<string | null>;
+  /** Write Atrium's own card. */
+  writePairingCard(text: string): Promise<void>;
+  /** Notes other Forme apps left for Atrium, oldest first. */
+  pairingNotes(): Promise<{ name: string; text: string }[]>;
+  /** Remove a note once it's posted (or not worth posting). */
+  pairingNoteDone(name: string): Promise<void>;
 }
 
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -67,6 +75,10 @@ async function tauriBackend(): Promise<Backend> {
       notifyReady ??= (async () => (await n.isPermissionGranted()) || (await n.requestPermission()) === "granted")();
       if (await notifyReady) n.sendNotification({ title, body });
     },
+    pairingCard: (app) => invoke("pairing_card", { app }),
+    writePairingCard: (text) => invoke("write_pairing_card", { text }),
+    pairingNotes: async () => (await invoke<{ path: string; text: string }[]>("pairing_notes")).map((f) => ({ name: f.path, text: f.text })),
+    pairingNoteDone: (name) => invoke("pairing_note_done", { name }),
     on(event, handler) {
       let stop: (() => void) | null = null;
       let dead = false;

@@ -3,6 +3,7 @@
 //! cache, and reads and appends the workspace's shared-folder files.
 
 mod menu;
+mod pairing;
 mod store;
 mod watch;
 
@@ -19,6 +20,8 @@ use tauri::{AppHandle, Manager, State};
 struct AppState {
     config_dir: PathBuf,
     data_dir: PathBuf,
+    /// Forme pairing folder, shared by the Forme apps on this computer.
+    pairing_dir: PathBuf,
     secret: String,
     /// First 12 hex of this device's public key: the name of its files.
     device: String,
@@ -188,6 +191,26 @@ fn open_link(url: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn pairing_card(state: State<AppState>, app: String) -> Option<String> {
+    pairing::read_card(&state.pairing_dir, &app)
+}
+
+#[tauri::command]
+fn write_pairing_card(state: State<AppState>, text: String) -> Result<(), String> {
+    pairing::write_card(&state.pairing_dir, "atrium", &text)
+}
+
+#[tauri::command]
+fn pairing_notes(state: State<AppState>) -> Vec<FileText> {
+    files(pairing::read_notes(&state.pairing_dir, "atrium"))
+}
+
+#[tauri::command]
+fn pairing_note_done(state: State<AppState>, name: String) -> Result<(), String> {
+    pairing::note_done(&state.pairing_dir, "atrium", &name)
+}
+
+#[tauri::command]
 fn restart_app(app: AppHandle) {
     app.restart();
 }
@@ -200,9 +223,10 @@ pub fn run() {
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;
             let data_dir = app.path().app_data_dir()?;
+            let pairing_dir = app.path().data_dir()?.join("Forme");
             let secret = store::device_secret(&config_dir).map_err(|e| Box::<dyn std::error::Error>::from(e))?;
             let device = device_of(&secret).map_err(|e| Box::<dyn std::error::Error>::from(e))?;
-            app.manage(AppState { config_dir, data_dir, secret, device, watcher: Mutex::new(None) });
+            app.manage(AppState { config_dir, data_dir, pairing_dir, secret, device, watcher: Mutex::new(None) });
             Ok(())
         })
         .menu(menu::build)
@@ -224,6 +248,10 @@ pub fn run() {
             load_file,
             reveal_folder,
             open_link,
+            pairing_card,
+            write_pairing_card,
+            pairing_notes,
+            pairing_note_done,
             restart_app
         ])
         .run(tauri::generate_context!())

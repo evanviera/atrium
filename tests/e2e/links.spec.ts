@@ -44,3 +44,56 @@ test("a Limn card link shows a live preview and opens in Limn", async ({ browser
   const opened = await bo.evaluate(() => JSON.parse(localStorage.getItem("atrium-mock:opened") ?? "[]"));
   expect(opened).toEqual(["limn://card/card_mbx2k9q1a7f3kd", "limn://card/card_mbx2k9q1a7f3kd"]);
 });
+
+test("Limn on the same computer posts card updates as you and tags the right person", async ({ browser }) => {
+  const ann = await person(browser);
+  await startWorkspace(ann, "Ann");
+  const bo = await person(browser);
+  await join(bo, await copyFromSettings(ann, "Copy link"), "Bo");
+
+  // Atrium's pairing card names the workspace and its channels, for Limn's Settings.
+  const card = await ann.waitForFunction(() => localStorage.getItem("atrium-mock:forme:apps/atrium.json"));
+  const workspace = JSON.parse((await card.jsonValue()) as string).workspaces[0];
+  expect(workspace.channels).toEqual([{ id: "general", name: "general" }]);
+
+  // Play Limn on each computer: one shared vault linked to #general, plus a personal one.
+  const limnCard = (me: { id: string; name: string }) =>
+    JSON.stringify({
+      app: "limn",
+      format: 1,
+      vaults: [
+        { id: "vault_studio", name: "Studio", path: "/Limn/Studio", me, atrium: { workspace: workspace.id, channel: "general" } },
+        { id: "", name: "Personal", path: "/Limn/Personal", me: null, atrium: null }
+      ]
+    });
+  for (const [page, me] of [
+    [ann, { id: "m_ann", name: "Ann" }],
+    [bo, { id: "m_bo", name: "Robert" }]
+  ] as const) {
+    await page.evaluate(
+      ({ text, card }) => {
+        localStorage.setItem("atrium-mock:forme:apps/limn.json", text);
+        localStorage.setItem("atrium-mock:file:/Limn/Studio\u0000cards/card_mbx2k9q1a7f3kd.md", card);
+      },
+      { text: limnCard(me), card: CARD }
+    );
+  }
+  // Bo's Atrium tells the team "in Studio I'm Robert" without Bo doing anything.
+  await expect.poll(() => ann.evaluate(() => (localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith("atrium-mock:cache:"))!) ?? "").includes('"limn","vault_studio","m_bo"'))).toBe(true);
+
+  // Ann assigns the card to Robert in Limn: Limn leaves a note for Atrium.
+  await ann.evaluate((w) => {
+    const note = { format: 1, from: "limn", vault: "vault_studio", workspace: w, channel: "general", event: "assigned", card: "card_mbx2k9q1a7f3kd", title: "ignored", by: { id: "m_ann", name: "Ann" }, people: [{ id: "m_bo", name: "Robert" }], detail: "", at: Date.now() };
+    localStorage.setItem("atrium-mock:forme:note:1-a.json", JSON.stringify(note));
+    localStorage.setItem("atrium-mock:forme:notes", JSON.stringify(["1-a.json"]));
+  }, workspace.id);
+
+  const posted = bo.getByTestId("message").filter({ hasText: "via Limn" });
+  await expect(posted).toContainText("assigned Write launch post to @Bo");
+  await expect(posted.getByTestId("limn-preview")).toBeVisible();
+  await expect(ann.getByTestId("message").filter({ hasText: "via Limn" })).toContainText("Ann");
+  // Bo was tagged like any @mention, and the note is used up.
+  await expect(posted).toHaveClass(/for-me/);
+  expect(await ann.evaluate(() => localStorage.getItem("atrium-mock:forme:notes"))).toBe("[]");
+  if (process.env.SHOTS) await bo.screenshot({ path: `${process.env.SHOTS}/limn-update.png` });
+});

@@ -13,7 +13,7 @@ import { deviceId, isDm, WORKSPACE_ROOM } from "./events.js";
 //
 // DMs never go in the shared folder: they stay on the two people's devices.
 
-export const FORMAT_VERSION = 2;
+export const FORMAT_VERSION = 3;
 
 export interface FolderManifest {
   format: number;
@@ -98,13 +98,13 @@ Kinds:
 
 | kind | meaning | tags |
 | --- | --- | --- |
-| \`message\` | a message; \`content\` is the text (may be empty when it posts images) | \`["reply", id]\` if it answers a message (a thread), \`["p", person]\` per @mention, \`["img", sha256, ext, width, height, preview data URL]\` per image (the file is \`files/<sha256>.<ext>\`), \`["markup", sha256, JSON]\` for a drawing over that image (see Markup) |
+| \`message\` | a message; \`content\` is the text (may be empty when it posts images) | \`["reply", id]\` if it answers a message (a thread), \`["p", person]\` per @mention, \`["img", sha256, ext, width, height, preview data URL]\` per image (the file is \`files/<sha256>.<ext>\`), \`["markup", sha256, JSON]\` for a drawing over that image (see Markup), \`["via", "limn"]\` when Limn on the author's computer posted it for them (see Limn updates) |
 | \`edit\` | new text for a message by the same author | \`["e", id]\` |
 | \`delete\` | the same author removed a message; treat it as gone | \`["e", id]\` |
 | \`react\` | \`content\` is one emoji | \`["e", id]\`, \`["off","1"]\` when taken back |
 | \`now\` | the channel's "now" line: what the team is working on | |
 | \`channel\` | created or changed a channel (room \`workspace\`); \`content\` is its purpose | \`["c", id]\`, \`["name", name]\`, \`["archived","1"]\` |
-| \`profile\` | a person's display name (room \`workspace\`) | \`["acct", attestation JSON]\` when signed in: the account service's signature that this key belongs to an email |
+| \`profile\` | a person's display name (room \`workspace\`) | \`["acct", attestation JSON]\` when signed in: the account service's signature that this key belongs to an email; \`["limn", vault id, member id]\` per Limn workspace where this person is that member |
 | \`link\` | links another computer to a person (room \`workspace\`) | \`["as", person]\` from the new computer, \`["add", device]\` from one already linked |
 | \`member\` | who runs the workspace and who has left it (room \`workspace\`) | \`["admin", person, "1"/"0"]\` (owner only), \`["remove", person]\`, \`["restore", person]\` (admins), \`["unlink", device]\`, \`["invite", email]\`, \`["uninvite", email]\` (admins) |
 | \`key\` | a new workspace key, sealed separately for each computer (room \`workspace\`). Not readable here; ignore it | \`["epoch", n]\` |
@@ -131,6 +131,13 @@ lists the pin notes.
 
 Accounts: two computers whose profiles carry valid \`acct\` attestations for
 the same email are the same person (the first one's key).
+
+Limn updates: a message with \`["via", "limn"]\` is a card update (assigned,
+completed, a step checked off, moved, or an @mention in a comment) that Limn
+on the author's computer handed to Atrium, which wrote and signed it as them.
+Its text ends with the card's link (\`https://limn.forme.md/open/card/<id>\`).
+A person's Limn identity is the latest \`["limn", vault, member]\` profile tag
+for that vault and member.
 
 Names: the latest \`profile\` event from any of a person's computers.
 The latest \`edit\` wins; a \`delete\` hides the message and its edits.

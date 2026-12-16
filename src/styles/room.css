@@ -187,6 +187,11 @@
   font-weight: var(--ui-weight-semibold);
 }
 
+.message-via {
+  color: var(--ui-text-faint);
+  font-size: var(--ui-text-xs);
+}
+
 .message-meta time {
   color: var(--ui-text-faint);
   font-size: var(--ui-text-xs);
