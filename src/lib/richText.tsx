@@ -4,7 +4,7 @@ import type { Profile } from "./state";
 // A small, safe subset of Markdown for messages: **bold**, _italic_, `code`,
 // ```blocks```, links and @mentions. Everything else is plain text.
 
-const INLINE = /(\*\*[^*\n]+\*\*|_[^_\n]+_|`[^`\n]+`|(?:https?|limn):\/\/[^\s<>()]+[^\s<>().,!?;:'"]|@[\p{L}\p{N}][\p{L}\p{N} ._-]{0,40})/gu;
+const INLINE = /(\*\*[^*\n]+\*\*|_[^_\n]+_|`[^`\n]+`|(?:https?|limn|locus):\/\/[^\s<>()]+[^\s<>().,!?;:'"]|@[\p{L}\p{N}][\p{L}\p{N} ._-]{0,40})/gu;
 
 function mentionName(raw: string, names: string[]): string | null {
   const lower = raw.slice(1).toLowerCase();
@@ -28,7 +28,7 @@ function inline(text: string, people: Profile[], me: string, key: string): React
     if (raw.startsWith("**")) node = <strong key={`${key}-${i}`}>{raw.slice(2, -2)}</strong>;
     else if (raw.startsWith("_")) node = <em key={`${key}-${i}`}>{raw.slice(1, -1)}</em>;
     else if (raw.startsWith("`")) node = <code key={`${key}-${i}`}>{raw.slice(1, -1)}</code>;
-    else if (raw.startsWith("http") || raw.startsWith("limn:"))
+    else if (raw.startsWith("http") || raw.startsWith("limn:") || raw.startsWith("locus:"))
       node = (
         <a key={`${key}-${i}`} href={raw} target="_blank" rel="noreferrer">
           {raw}

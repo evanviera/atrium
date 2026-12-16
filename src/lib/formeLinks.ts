@@ -4,33 +4,78 @@
 // use https://limn.forme.md/open/card/<id>. Only the id travels in the link.
 // When this computer has the Limn workspace folder, the preview reads the
 // card itself (cards/<id>.md) so it stays live.
+//
+// Locus: "Copy link" on a folder or the board gives
+// https://forme.md/open/locus/board/<id>?folder=<path inside the board>
+// (locus://board/<id>?folder=… also works). The preview comes from Locus's
+// pairing card and the board's own shared previews (src-tauri/src/locus.rs).
 
 export interface FormeLink {
-  app: "limn";
-  kind: "card";
+  app: "limn" | "locus";
+  kind: "card" | "board";
   id: string;
+  /** Locus: the folder inside the board ("" for the whole board). */
+  folder: string;
   /** The link as written in the message. */
   url: string;
   /** What opens it in the app. */
   open: string;
 }
 
-const LIMN = /(?:limn:\/\/card\/|https:\/\/limn\.forme\.md\/open\/card\/)([A-Za-z0-9_%-]{1,120})/g;
+const LINKS =
+  /(?:limn:\/\/card\/|https:\/\/limn\.forme\.md\/open\/card\/)([A-Za-z0-9_%-]{1,120})|(?:locus:\/\/board\/|https:\/\/forme\.md\/open\/locus\/board\/)([A-Za-z0-9_-]{8,80})(?:\?folder=([^\s<>()&#]*[^\s<>()&#.,!?;:'"]))?/g;
+
+function decode(s: string): string | null {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return null;
+  }
+}
+
+/** A folder path inside a board: plain segments only. */
+function cleanFolder(raw: string | undefined): string | null {
+  if (!raw) return "";
+  const folder = decode(raw)?.replace(/^\/+|\/+$/g, "");
+  if (folder == null || folder.length > 500 || /[\\\0]/.test(folder)) return null;
+  if (folder === "") return "";
+  return folder.split("/").some((p) => p === "" || p === "." || p === ".." || p === ".locus") ? null : folder;
+}
+
+/** Locus's own link form, each folder segment encoded. */
+export function locusOpen(id: string, folder: string): string {
+  return `locus://board/${id}${folder ? `?folder=${folder.split("/").map(encodeURIComponent).join("/")}` : ""}`;
+}
 
 export function findFormeLinks(text: string): FormeLink[] {
   const out: FormeLink[] = [];
-  for (const m of text.matchAll(LIMN)) {
-    let id: string;
-    try {
-      id = decodeURIComponent(m[1]);
-    } catch {
-      continue;
+  for (const m of text.matchAll(LINKS)) {
+    let link: FormeLink;
+    if (m[1] !== undefined) {
+      const id = decode(m[1]);
+      if (!id || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) continue;
+      link = { app: "limn", kind: "card", id, folder: "", url: m[0], open: `limn://card/${id}` };
+    } else {
+      const folder = cleanFolder(m[3]);
+      if (folder === null) continue;
+      link = { app: "locus", kind: "board", id: m[2], folder, url: m[0], open: locusOpen(m[2], folder) };
     }
-    if (!/^[A-Za-z0-9_-]{1,80}$/.test(id) || out.some((l) => l.id === id)) continue;
-    out.push({ app: "limn", kind: "card", id, url: m[0], open: `limn://card/${id}` });
+    if (out.some((l) => l.app === link.app && l.id === link.id && l.folder === link.folder)) continue;
+    out.push(link);
     if (out.length >= 3) break;
   }
   return out;
+}
+
+/** What Atrium knows about a Locus board on this computer (src-tauri/src/locus.rs). */
+export interface LocusBoard {
+  board: string;
+  folder: string | null;
+  images: number;
+  /** Counting stopped early: "N+ images". */
+  more: boolean;
+  /** Small shared previews, as data URLs. */
+  thumbs: string[];
 }
 
 export interface LimnCard {

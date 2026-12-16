@@ -2,8 +2,9 @@
 
 Forme apps on the same computer find each other without any setup, so one can
 hand work to another. The first use: Limn card updates post to an Atrium
-channel through your own Atrium, as you, with the right people tagged. This
-file is the same in the Limn and Atrium repos; change both together.
+channel through your own Atrium, as you, with the right people tagged. The
+second: Atrium previews Locus board links from Locus's card. This file is the
+same in the Limn, Atrium and Locus repos; change them together.
 
 ## Rules
 
@@ -31,7 +32,7 @@ Forme/
   notes/<app>/<name>.json  notes for <app>, one file each
 ```
 
-App names are lowercase letters (`limn`, `atrium`). Note names are
+App names are lowercase letters (`limn`, `atrium`, `locus`). Note names are
 `[A-Za-z0-9_-]{1,80}.json`, sortable by time (Limn uses
 `<ms>-<random>.json`), written to a dot-file first and renamed into place.
 Cards are at most 1 MB and notes 64 KB.
@@ -86,6 +87,28 @@ Sharing your Atrium sign-in with Limn: when you haven't picked who you are in
 a vault, Limn picks the member whose `email` matches your Atrium email (the
 linked workspace's email first, else the one email all your workspaces share).
 It never overrides a choice you made. Limn has no sign-in of its own.
+
+## Locus's card (`apps/locus.json`)
+
+```json
+{
+  "app": "locus",
+  "format": 1,
+  "boards": [
+    { "id": "board_3f9c0a7e12b45d68", "name": "Pre-production", "path": "/Users/evan/Google Drive/Pre-production" }
+  ]
+}
+```
+
+The boards Locus has opened on this computer, most recent first (up to 40;
+boards whose folder is gone drop off). `id` is the board's stable id, kept in
+the board folder's `.locus/id.json` and written once by the first computer
+that opens it, so it's the same for everyone sharing the folder. A board link
+is `locus://board/<id>?folder=<path inside the board>`, or the web form
+`https://forme.md/open/locus/board/<id>?folder=…`. Locus opens a link by
+finding the id here and checking it against that folder's `.locus/id.json`.
+Atrium does the same to preview a board link (name, image count, thumbnails
+from the board's shared previews in `.locus/thumbs/`).
 
 ## A Limn note (`notes/atrium/<name>.json`)
 

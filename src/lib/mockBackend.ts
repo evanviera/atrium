@@ -1,5 +1,6 @@
 import type { Backend } from "../ipc";
 import type { AppConfig } from "../types";
+import type { LocusBoard } from "./formeLinks";
 import { newSecret } from "./events.js";
 import { isHistoryFile } from "./folder.js";
 
@@ -91,6 +92,11 @@ export function mockBackend(): Backend {
     // Forme pairing: the e2e tests play Limn by writing these keys.
     async pairingCard(app) {
       return get(`forme:apps/${app}.json`);
+    },
+    // Locus board previews: the e2e tests write "locus:<id>" (and "locus:<id>/<folder>").
+    async locusBoard(id, folder) {
+      const text = get(`locus:${id}${folder ? `/${folder}` : ""}`);
+      return text ? (JSON.parse(text) as LocusBoard) : null;
     },
     async writePairingCard(text) {
       set("forme:apps/atrium.json", text);

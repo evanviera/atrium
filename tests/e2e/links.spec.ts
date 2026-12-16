@@ -97,3 +97,34 @@ test("Limn on the same computer posts card updates as you and tags the right per
   expect(await ann.evaluate(() => localStorage.getItem("atrium-mock:forme:notes"))).toBe("[]");
   if (process.env.SHOTS) await bo.screenshot({ path: `${process.env.SHOTS}/limn-update.png` });
 });
+
+test("a Locus board link shows the board when this computer has it", async ({ browser }) => {
+  const ann = await person(browser);
+  await startWorkspace(ann, "Ann");
+  const bo = await person(browser);
+  await join(bo, await copyFromSettings(ann, "Copy link"), "Bo");
+
+  // Bo has the board in Locus (Atrium reads Locus's card and its shared previews).
+  const pixel = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=";
+  await bo.evaluate((thumb) => {
+    const id = "board_0123456789abcdef";
+    localStorage.setItem(`atrium-mock:locus:${id}`, JSON.stringify({ board: "Refs", folder: null, images: 214, more: false, thumbs: [thumb, thumb] }));
+    localStorage.setItem(`atrium-mock:locus:${id}/Mood board`, JSON.stringify({ board: "Refs", folder: "Mood board", images: 1, more: false, thumbs: [] }));
+  }, pixel);
+
+  await send(ann, "#general", "New refs: https://forme.md/open/locus/board/board_0123456789abcdef?folder=Mood%20board and the whole board locus://board/board_0123456789abcdef");
+
+  // Ann doesn't have it: the folder's name and the Open button.
+  await expect(ann.getByTestId("locus-preview").first()).toContainText("Mood board");
+  const previews = bo.getByTestId("locus-preview");
+  await expect(previews).toHaveCount(2);
+  await expect(previews.nth(0)).toContainText("Locus folder");
+  await expect(previews.nth(0)).toContainText("Refs · 1 image");
+  await expect(previews.nth(1)).toContainText("Refs");
+  await expect(previews.nth(1)).toContainText("214 images");
+  await expect(previews.nth(1).locator("img")).toHaveCount(2);
+  if (process.env.SHOTS) await bo.screenshot({ path: `${process.env.SHOTS}/locus-preview.png` });
+  await previews.nth(0).getByRole("button", { name: "Open in Locus" }).click();
+  const opened = await bo.evaluate(() => JSON.parse(localStorage.getItem("atrium-mock:opened") ?? "[]"));
+  expect(opened).toEqual(["locus://board/board_0123456789abcdef?folder=Mood%20board"]);
+});

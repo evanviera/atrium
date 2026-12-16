@@ -2,6 +2,7 @@
 //! the relay connection); this side keeps the device key, the config and the
 //! cache, and reads and appends the workspace's shared-folder files.
 
+mod locus;
 mod menu;
 mod pairing;
 mod store;
@@ -210,6 +211,12 @@ fn pairing_note_done(state: State<AppState>, name: String) -> Result<(), String>
     pairing::note_done(&state.pairing_dir, "atrium", &name)
 }
 
+/// A Locus board link's preview, if Locus has that board on this computer.
+#[tauri::command]
+fn locus_board(state: State<AppState>, id: String, folder: Option<String>) -> Option<locus::BoardPreview> {
+    locus::preview(&state.pairing_dir, &id, folder.as_deref().unwrap_or(""))
+}
+
 #[tauri::command]
 fn restart_app(app: AppHandle) {
     app.restart();
@@ -252,6 +259,7 @@ pub fn run() {
             write_pairing_card,
             pairing_notes,
             pairing_note_done,
+            locus_board,
             restart_app
         ])
         .run(tauri::generate_context!())

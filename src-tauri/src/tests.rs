@@ -138,3 +138,44 @@ fn pairing_cards_and_notes() {
     assert!(pairing::note_done(dir.path(), "atrium", "../x.json").is_err());
     assert_eq!(pairing::read_notes(dir.path(), "atrium").len(), 1);
 }
+
+#[test]
+fn locus_board_previews() {
+    use crate::locus;
+    let pair = tempfile::tempdir().unwrap();
+    let board = tempfile::tempdir().unwrap();
+    let root = board.path();
+    let id = "board_0123456789abcdef";
+    // No card yet: no preview.
+    assert_eq!(locus::preview(pair.path(), id, ""), None);
+    std::fs::create_dir_all(root.join(".locus")).unwrap();
+    std::fs::write(root.join(".locus/id.json"), format!("{{\"id\":\"{id}\"}}")).unwrap();
+    std::fs::create_dir_all(root.join("Moodboard/Light")).unwrap();
+    std::fs::write(root.join("a.png"), b"12345").unwrap();
+    std::fs::write(root.join("notes.txt"), b"x").unwrap();
+    std::fs::write(root.join("Moodboard/b.jpg"), b"1").unwrap();
+    std::fs::write(root.join("Moodboard/Light/c.JPG"), b"12").unwrap();
+    // A shared preview for a.png (name + size key, as Locus writes it).
+    let key = format!("{:016x}", xxhash_rust::xxh3::xxh3_64(b"a.png\x005"));
+    let thumbs = root.join(".locus/thumbs").join(&key[..2]);
+    std::fs::create_dir_all(&thumbs).unwrap();
+    std::fs::write(thumbs.join(format!("{key}.jpg")), b"jpg").unwrap();
+    let card = serde_json::json!({"app":"locus","format":1,"boards":[{"id":id,"name":"Refs","path":root}]});
+    std::fs::create_dir_all(pair.path().join("apps")).unwrap();
+    std::fs::write(pair.path().join("apps/locus.json"), card.to_string()).unwrap();
+
+    let all = locus::preview(pair.path(), id, "").unwrap();
+    assert_eq!(all.images, 3);
+    assert_eq!(all.folder, None);
+    assert_eq!(all.thumbs, vec!["data:image/jpeg;base64,anBn".to_string()]);
+    let sub = locus::preview(pair.path(), id, "Moodboard").unwrap();
+    assert_eq!((sub.images, sub.folder.as_deref(), sub.thumbs.len()), (2, Some("Moodboard"), 0));
+    // Bad folders and ids, unknown boards, and a card whose id.json disagrees.
+    assert_eq!(locus::preview(pair.path(), id, "../x"), None);
+    assert_eq!(locus::preview(pair.path(), id, ".locus"), None);
+    assert_eq!(locus::preview(pair.path(), id, "Nope"), None);
+    assert_eq!(locus::preview(pair.path(), "board_ffffffffffffffff", ""), None);
+    assert_eq!(locus::preview(pair.path(), "bad id!", ""), None);
+    std::fs::write(root.join(".locus/id.json"), "{\"id\":\"board_other0000000000\"}").unwrap();
+    assert_eq!(locus::preview(pair.path(), id, ""), None);
+}

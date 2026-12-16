@@ -7,7 +7,7 @@ Calm team chat: channels, threads, DMs, nothing else. Tauri 2 (Rust) + React/Typ
 - `src/lib/` — `events.ts` (signed event format), `envelope.ts` (sealing for the relay, DM keys, hellos), `state.ts` (events → channels, messages, threads, reactions; pure), `folder.ts` (shared-folder layout, AGENTS.md text), `session.ts` (one open workspace: relay connection, folder, cache), `invite.ts`, `backfill.ts`, `prefs.ts` (personal settings, read marks), `pairing.ts` (Forme pairing: Limn on this computer posts card updates as you; docs/forme-pairing.md), `richText.tsx`, `mockBackend.ts` (browser build).
 - `src/components/` — React, prop-driven. `useWorkspace.ts` wraps a Session for React.
 - `src/styles.css` — `@import` barrel; real CSS in `src/styles/*.css`.
-- `src-tauri/src/` — `lib.rs` (commands), `store.rs` (key, config, cache, folder files), `watch.rs`, `pairing.rs` (the shared `Forme/` folder), `menu.rs`, `tests.rs`.
+- `src-tauri/src/` — `lib.rs` (commands), `store.rs` (key, config, cache, folder files), `watch.rs`, `pairing.rs` (the shared `Forme/` folder), `locus.rs` (Locus board link previews), `menu.rs`, `tests.rs`.
 - `relay/` — `core.ts` (protocol, shared), `worker.ts` (Cloudflare), `dev-server.ts` (local).
 
 ## Rules

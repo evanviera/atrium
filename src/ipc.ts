@@ -1,4 +1,5 @@
 import type { AppConfig } from "./types";
+import type { LocusBoard } from "./lib/formeLinks";
 import { mockBackend } from "./lib/mockBackend.js";
 
 /** Everything the UI needs from the native side. The browser build (used by
@@ -34,6 +35,8 @@ export interface Backend {
   on(event: "folder-changed" | "menu", handler: (payload: string) => void): () => void;
   /** Forme pairing (src/lib/pairing.ts): another Forme app's card on this computer. */
   pairingCard(app: string): Promise<string | null>;
+  /** A Locus board link's preview, if Locus has that board on this computer. */
+  locusBoard(id: string, folder: string): Promise<LocusBoard | null>;
   /** Write Atrium's own card. */
   writePairingCard(text: string): Promise<void>;
   /** Notes other Forme apps left for Atrium, oldest first. */
@@ -76,6 +79,7 @@ async function tauriBackend(): Promise<Backend> {
       if (await notifyReady) n.sendNotification({ title, body });
     },
     pairingCard: (app) => invoke("pairing_card", { app }),
+    locusBoard: (id, folder) => invoke("locus_board", { id, folder }),
     writePairingCard: (text) => invoke("write_pairing_card", { text }),
     pairingNotes: async () => (await invoke<{ path: string; text: string }[]>("pairing_notes")).map((f) => ({ name: f.path, text: f.text })),
     pairingNoteDone: (name) => invoke("pairing_note_done", { name }),

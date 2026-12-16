@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
-import type { FormeLink, LimnCard } from "../lib/formeLinks";
+import type { FormeLink, LimnCard, LocusBoard } from "../lib/formeLinks";
 import { findFormeLinks } from "../lib/formeLinks.js";
 
-// Small previews for links to other Forme apps (Limn cards for now). Live
-// when this computer has the Limn folder: re-read every so often and when
-// Atrium comes to the front.
+// Small previews for links to other Forme apps: Limn cards and Locus boards.
+// Live when this computer has the Limn folder or the Locus board: re-read
+// every so often and when Atrium comes to the front.
 
 export interface FormeLinkTools {
   /** The card, if one of this computer's Limn folders has it. */
   loadCard(id: string): Promise<LimnCard | null>;
+  /** The board (or a folder in it), if Locus has it on this computer. */
+  loadBoard(id: string, folder: string): Promise<LocusBoard | null>;
   openLink(url: string): void;
 }
 
@@ -18,20 +20,27 @@ function dueText(due: string): string {
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-function LimnPreview({ link, tools }: { link: FormeLink; tools: FormeLinkTools }) {
-  const [card, setCard] = useState<LimnCard | null | undefined>(undefined);
+/** Load now, every 30 seconds and when Atrium comes to the front. `undefined` while loading. */
+function useLive<T>(load: () => Promise<T | null>, deps: unknown[]): T | null | undefined {
+  const [value, setValue] = useState<T | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
-    const load = () => void tools.loadCard(link.id).then((c) => live && setCard(c));
-    load();
-    const timer = setInterval(load, 30_000);
-    window.addEventListener("focus", load);
+    const run = () => void load().then((v) => live && setValue(v));
+    run();
+    const timer = setInterval(run, 30_000);
+    window.addEventListener("focus", run);
     return () => {
       live = false;
       clearInterval(timer);
-      window.removeEventListener("focus", load);
+      window.removeEventListener("focus", run);
     };
-  }, [link.id, tools]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return value;
+}
+
+function LimnPreview({ link, tools }: { link: FormeLink; tools: FormeLinkTools }) {
+  const card = useLive(() => tools.loadCard(link.id), [link.id, tools]);
 
   const meta = card ? [card.board, card.list, card.due && `Due ${dueText(card.due)}`, card.steps.total > 0 && `${card.steps.done}/${card.steps.total} steps`].filter(Boolean) : [];
   return (
@@ -53,14 +62,39 @@ function LimnPreview({ link, tools }: { link: FormeLink; tools: FormeLinkTools }
   );
 }
 
+function LocusPreview({ link, tools }: { link: FormeLink; tools: FormeLinkTools }) {
+  const board = useLive(() => tools.loadBoard(link.id, link.folder), [link.id, link.folder, tools]);
+  const fallback = link.folder ? link.folder.split("/").pop() : "A board in Locus";
+  const count = board ? `${board.images.toLocaleString()}${board.more ? "+" : ""} ${board.images === 1 && !board.more ? "image" : "images"}` : "";
+  return (
+    <div className="forme-link" data-testid="locus-preview">
+      {board && board.thumbs.length > 0 && (
+        <div className="forme-link-thumbs" aria-hidden>
+          {board.thumbs.map((src, i) => (
+            <img key={i} src={src} alt="" />
+          ))}
+        </div>
+      )}
+      <div className="forme-link-body">
+        <span className="forme-link-app">{link.folder ? "Locus folder" : "Locus board"}</span>
+        <span className="forme-link-title">{board ? board.folder ?? board.board : board === null ? fallback : "…"}</span>
+        {board && <span className="forme-link-meta">{[board.folder ? board.board : null, count].filter(Boolean).join(" · ")}</span>}
+      </div>
+      <button className="btn small" onClick={() => tools.openLink(link.open)}>
+        Open in Locus
+      </button>
+    </div>
+  );
+}
+
 export function LinkPreviews({ text, tools }: { text: string; tools: FormeLinkTools }) {
   const links = findFormeLinks(text);
   if (links.length === 0) return null;
   return (
     <div className="forme-links">
-      {links.map((l) => (
-        <LimnPreview key={l.id} link={l} tools={tools} />
-      ))}
+      {links.map((l) =>
+        l.app === "locus" ? <LocusPreview key={`locus:${l.id}/${l.folder}`} link={l} tools={tools} /> : <LimnPreview key={`limn:${l.id}`} link={l} tools={tools} />
+      )}
     </div>
   );
 }

@@ -97,8 +97,14 @@ removing members, Snapback markup and Forme link previews. How each works:
   state, read from `cards/<id>.md` and refreshed as it changes. Without it,
   the preview is just the card link and the Open button.
 - Links of any kind now open in the browser (or the app they belong to).
-- **Locus** has no shareable board links yet. When Locus adds them
-  (`locus://`), they get the same preview. Tracked in the roadmap.
+- **Locus** (0.6+): "Copy link" on a folder or the board gives
+  `https://forme.md/open/locus/board/<id>?folder=<path>` (or `locus://…`).
+  Only the board's id and the folder path travel. If Locus on this computer
+  lists that board in its pairing card (and the board's `.locus/id.json`
+  agrees), the preview shows the board or folder name, how many images it
+  holds and up to four of the small shared previews Locus already keeps in
+  `.locus/thumbs/`. Atrium never opens the images themselves, so nothing
+  online-only gets downloaded. Code: `src-tauri/src/locus.rs`.
 
 ### Sign-in (email code, Evan's choice, Dec 15)
 

@@ -29,5 +29,5 @@ Evan, Dec 15: build everything set aside after 0.1. Design in [plan.md](plan.md#
 
 ## Later
 
-- [ ] Locus board previews, once Locus has shareable board links
+- [x] Locus board previews (needs Locus 0.6 board links)
 - [x] Replace Limn's Slack integration with Atrium: Limn card updates post through your own Atrium (Forme pairing, docs/forme-pairing.md); needs the matching Limn release
