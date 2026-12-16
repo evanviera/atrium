@@ -153,11 +153,29 @@ pub fn write_text(root: &Path, rel: &str, text: &str) -> Result<(), String> {
     fs::write(path, text).map_err(|e| e.to_string())
 }
 
+/// Plain files Atrium may read: its own manifest and agent notes, and a Limn
+/// vault's card and board files (for card previews and Limn updates).
+pub fn is_readable_text(rel: &str) -> bool {
+    let id_file = |prefix: &str, ext: &str| {
+        rel.strip_prefix(prefix)
+            .and_then(|r| r.strip_suffix(ext))
+            .is_some_and(|id| !id.is_empty() && id.len() <= 80 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-'))
+    };
+    rel == "atrium.json" || rel == "AGENTS.md" || id_file("cards/", ".md") || id_file("boards/", ".json")
+}
+
+/// Text files are small; anything bigger isn't one we want.
+const MAX_TEXT_BYTES: u64 = 2 * 1024 * 1024;
+
 pub fn read_text(root: &Path, rel: &str) -> Option<String> {
-    if rel != "atrium.json" && rel != "AGENTS.md" {
+    if !is_readable_text(rel) {
         return None;
     }
-    fs::read_to_string(safe_join(root, rel).ok()?).ok()
+    let path = safe_join(root, rel).ok()?;
+    if fs::metadata(&path).ok()?.len() > MAX_TEXT_BYTES {
+        return None;
+    }
+    fs::read_to_string(path).ok()
 }
 
 /// The device's cache for a workspace: everything it has received.

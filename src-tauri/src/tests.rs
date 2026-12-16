@@ -38,6 +38,22 @@ fn writes_only_its_own_plain_files() {
 }
 
 #[test]
+fn reads_limn_card_and_board_files_only() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir_all(dir.path().join("cards")).unwrap();
+    fs::create_dir_all(dir.path().join("boards")).unwrap();
+    fs::write(dir.path().join("cards/card_mxny-9_q.md"), "---\ntitle: Reel 01\n---\n").unwrap();
+    fs::write(dir.path().join("boards/board_1.json"), "{}").unwrap();
+    fs::write(dir.path().join("cards/notes.txt"), "x").unwrap();
+    assert!(read_text(dir.path(), "cards/card_mxny-9_q.md").unwrap().contains("Reel 01"));
+    assert_eq!(read_text(dir.path(), "boards/board_1.json").as_deref(), Some("{}"));
+    assert!(read_text(dir.path(), "cards/notes.txt").is_none());
+    assert!(read_text(dir.path(), "cards/../atrium.json.md").is_none());
+    assert!(read_text(dir.path(), "cards/.md").is_none());
+    assert!(read_text(dir.path(), "settings.json").is_none());
+}
+
+#[test]
 fn device_key_is_made_once_and_kept_private() {
     let dir = tempfile::tempdir().unwrap();
     let a = device_secret(dir.path()).unwrap();
