@@ -20,6 +20,8 @@ import { JoinWaiting } from "./JoinWaiting.js";
 import { useLobbyHost } from "./useLobby.js";
 import { usePairing } from "./usePairing.js";
 import { QuickSwitcher } from "./QuickSwitcher.js";
+import { PicsContext } from "./Avatar.js";
+import { EmojiContext } from "./Emoji.js";
 import { SavedView } from "./SavedView.js";
 import type { MessageLink } from "../lib/messageLinks";
 
@@ -168,6 +170,7 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
   );
 
   const people = useMemo(() => [...view.profiles.values()].sort((a, b) => a.name.localeCompare(b.name)), [view.profiles]);
+  const pics = useMemo(() => new Map([...view.profiles.values()].filter((p) => p.pic).map((p) => [p.pubkey, p.pic!])), [view.profiles]);
   const channel = view.channels.find((c) => c.id === room && !c.archived);
   const validRoom = room === CATCH_UP || room === SEARCH || room === SAVED || !!channel || (isDm(room) && room.split(":").includes(me));
   const activeRoom = validRoom ? room : view.channels.find((c) => !c.archived)?.id ?? CATCH_UP;
@@ -183,6 +186,8 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
   };
 
   return (
+    <PicsContext.Provider value={pics}>
+    <EmojiContext.Provider value={view.emoji}>
     <div className="app-shell">
       <Sidebar
         ws={ws}
@@ -253,5 +258,7 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
         />
       )}
     </div>
+    </EmojiContext.Provider>
+    </PicsContext.Provider>
   );
 }

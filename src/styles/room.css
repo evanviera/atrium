@@ -487,6 +487,9 @@ button.room-purpose {
 }
 
 .mention-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
   padding: var(--ui-space-3) var(--ui-space-4);
   border-radius: var(--ui-radius-sm);
   cursor: pointer;

@@ -65,7 +65,8 @@
   flex: 1;
 }
 
-.icon-btn.attach {
+.icon-btn.attach,
+.icon-btn.emoji-btn {
   flex: 0 0 auto;
   width: 36px;
   height: 44px;
@@ -73,11 +74,17 @@
   font-size: var(--ui-text-lg);
 }
 
-.composer.compact .icon-btn.attach {
+.icon-btn.emoji-btn {
+  order: 2;
+}
+
+.composer.compact .icon-btn.attach,
+.composer.compact .icon-btn.emoji-btn {
   height: 36px;
 }
 
-.icon-btn.attach:hover {
+.icon-btn.attach:hover,
+.icon-btn.emoji-btn:hover {
   color: var(--ui-text-strong);
   background: var(--ui-surface-hover);
 }

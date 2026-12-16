@@ -8,6 +8,8 @@ import { Avatar } from "./Avatar.js";
 import { Composer } from "./Composer.js";
 import { MessageImages } from "./MessageImages.js";
 import { MessageFiles } from "./MessageFiles.js";
+import { Emoji } from "./Emoji.js";
+import { EmojiPicker } from "./EmojiPicker.js";
 import type { FormeLinkTools } from "./LinkPreviews";
 import { LinkPreviews } from "./LinkPreviews.js";
 import type { ImageRef } from "../lib/images";
@@ -44,7 +46,7 @@ export function MessageItem(props: Props) {
   // An update Limn posted for someone always shows who, never folded into their last message.
   const grouped = props.grouped && !m.via;
   const text = m.via === "limn" ? noticeText(m.text) : m.text;
-  const [picker, setPicker] = useState(false);
+  const [picker, setPicker] = useState<false | "quick" | "all">(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [copied, setCopied] = useState(false);
   const isSaved = !!props.saved?.some((x) => x.id === m.id);
@@ -92,7 +94,7 @@ export function MessageItem(props: Props) {
                 title={r.by.map((p) => displayName(view, p)).join(", ")}
                 aria-pressed={r.by.includes(me)}
               >
-                <span>{r.emoji}</span>
+                <Emoji e={r.emoji} />
                 <span className="reaction-count">{r.by.length}</span>
               </button>
             ))}
@@ -117,7 +119,7 @@ export function MessageItem(props: Props) {
       </div>
       {!m.deleted && editing !== m.id && (
         <div className="message-actions" role="toolbar" aria-label="Message actions">
-          <button className="icon-btn" onClick={() => setPicker((v) => !v)} aria-label="React" title="React">
+          <button className="icon-btn" onClick={() => setPicker((v) => (v ? false : "quick"))} aria-label="React" title="React">
             ☺
           </button>
           {!isReply && (
@@ -154,7 +156,7 @@ export function MessageItem(props: Props) {
               ×
             </button>
           )}
-          {picker && (
+          {picker === "quick" && (
             <div className="reaction-picker" role="menu">
               {REACTIONS.map((e) => (
                 <button
@@ -168,7 +170,20 @@ export function MessageItem(props: Props) {
                   {e}
                 </button>
               ))}
+              <button role="menuitem" className="more-emoji" aria-label="More emoji" title="More emoji" onClick={() => setPicker("all")}>
+                +
+              </button>
             </div>
+          )}
+          {picker === "all" && (
+            <EmojiPicker
+              className="beside-message"
+              onClose={() => setPicker(false)}
+              onPick={(e) => {
+                setPicker(false);
+                onReact(m, e);
+              }}
+            />
           )}
         </div>
       )}

@@ -2,6 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Profile } from "../lib/state";
 import { extOf, MAX_IMAGES } from "../lib/images.js";
 import { MAX_FILE_BYTES } from "../lib/files.js";
+import type { EmojiItem } from "../lib/emoji";
+import { matchEmoji, standardEmoji } from "../lib/emoji.js";
+import { useContext } from "react";
+import { Emoji, EmojiContext } from "./Emoji.js";
+import { EmojiPicker } from "./EmojiPicker.js";
 import { loadDraft, saveDraft } from "../lib/prefs.js";
 
 interface Props {
@@ -69,16 +74,42 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoFocus]);
 
+  const team = useContext(EmojiContext);
+  const [std, setStd] = useState<EmojiItem[]>([]);
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const query = /(?:^|\s)@([\p{L}\p{N}._-]*)$/u.exec(text.slice(0, caret))?.[1];
-  const matches = query === undefined ? [] : people.filter((p) => p.name.toLowerCase().startsWith(query.toLowerCase())).slice(0, 6);
+  // ":par" suggests emoji (the team's first), like @ suggests people.
+  const emojiQuery = query === undefined ? /(?:^|\s):([a-z0-9_+-]{2,})$/.exec(text.slice(0, caret))?.[1] : undefined;
+  useEffect(() => {
+    if (emojiQuery !== undefined && !std.length) void standardEmoji().then((g) => setStd(g.flatMap((x) => x.items)));
+  }, [emojiQuery, std.length]);
+  type Suggestion = { key: string; label: string; insert: string; emoji?: string; pattern: RegExp };
+  const matches: Suggestion[] =
+    query !== undefined
+      ? people
+          .filter((p) => p.name.toLowerCase().startsWith(query.toLowerCase()))
+          .slice(0, 6)
+          .map((p) => ({ key: p.pubkey, label: p.name, insert: `@${p.name} `, pattern: /@[\p{L}\p{N}._-]*$/u }))
+      : emojiQuery !== undefined
+        ? matchEmoji([...[...team.values()].map((t) => ({ e: `:${t.name}:`, n: t.name })), ...std], emojiQuery, 6).map((it) => ({
+            key: it.e,
+            label: it.e.startsWith(":") ? it.e : `:${it.n.replace(/\s+/g, "_")}:`,
+            insert: `${it.e} `,
+            emoji: it.e,
+            pattern: /:[a-z0-9_+-]*$/
+          }))
+        : [];
 
-  const complete = (p: Profile) => {
-    const before = text.slice(0, caret).replace(/@[\p{L}\p{N}._-]*$/u, `@${p.name} `);
+  const insertAtCaret = (before: string) => {
     const next = before + text.slice(caret);
     setText(next);
     setCaret(before.length);
-    requestAnimationFrame(() => ref.current?.setSelectionRange(before.length, before.length));
+    requestAnimationFrame(() => {
+      ref.current?.focus();
+      ref.current?.setSelectionRange(before.length, before.length);
+    });
   };
+  const complete = (sg: Suggestion) => insertAtCaret(text.slice(0, caret).replace(sg.pattern, sg.insert));
 
   const submit = async () => {
     const t = text.trim();
@@ -140,9 +171,10 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
     >
       {matches.length > 0 && (
         <ul className="mention-list" role="listbox">
-          {matches.map((p, i) => (
-            <li key={p.pubkey} role="option" aria-selected={i === pick} className={i === pick ? "active" : ""} onMouseDown={(e) => (e.preventDefault(), complete(p))}>
-              {p.name}
+          {matches.map((sg, i) => (
+            <li key={sg.key} role="option" aria-selected={i === pick} className={i === pick ? "active" : ""} onMouseDown={(e) => (e.preventDefault(), complete(sg))}>
+              {sg.emoji && <Emoji e={sg.emoji} />}
+              {sg.label}
             </li>
           ))}
         </ul>
@@ -178,6 +210,22 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
             }}
           />
         </>
+      )}
+      {!saveLabel && (
+        <button className="icon-btn emoji-btn" onClick={() => setEmojiOpen((v) => !v)} aria-label="Emoji" title="Emoji">
+          ☺
+        </button>
+      )}
+      {emojiOpen && (
+        <EmojiPicker
+          className="above-composer"
+          onClose={() => setEmojiOpen(false)}
+          onPick={(e) => {
+            setEmojiOpen(false);
+            const before = text.slice(0, caret);
+            insertAtCaret(`${before}${before && !/\s$/.test(before) ? " " : ""}${e} `);
+          }}
+        />
       )}
       <textarea
         ref={ref}

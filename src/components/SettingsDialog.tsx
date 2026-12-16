@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { Backend } from "../ipc";
 import { QuietSettings } from "./QuietSettings.js";
+import { PicSetting } from "./PicSetting.js";
+import { TeamEmojiSettings } from "./TeamEmojiSettings.js";
 import type { NotifyLevel, Theme, WorkspaceConfig } from "../types";
 import type { Prefs } from "../lib/prefs";
 import type { WorkspaceState } from "./useWorkspace";
@@ -107,6 +109,7 @@ export function SettingsDialog({ backend, ws, config, prefs, setPrefs, pairedLim
             <span>Your name</span>
             <input value={name} onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => e.key === "Enter" && saveName()} maxLength={60} />
           </label>
+          <PicSetting ws={ws} />
           <div className="field">
             <span>Account</span>
             {account ? (
@@ -188,6 +191,8 @@ export function SettingsDialog({ backend, ws, config, prefs, setPrefs, pairedLim
           ))}
           <QuietSettings prefs={prefs} setPrefs={setPrefs} />
         </section>
+
+        <TeamEmojiSettings ws={ws} />
 
         <section aria-label="Limn">
           <h3>Limn</h3>
