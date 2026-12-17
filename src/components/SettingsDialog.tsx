@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Backend } from "../ipc";
 import { QuietSettings } from "./QuietSettings.js";
 import { PicSetting } from "./PicSetting.js";
+import { StatusSetting } from "./StatusSetting.js";
 import { TeamEmojiSettings } from "./TeamEmojiSettings.js";
 import type { NotifyLevel, Theme, WorkspaceConfig } from "../types";
 import type { Prefs } from "../lib/prefs";
@@ -110,6 +111,7 @@ export function SettingsDialog({ backend, ws, config, prefs, setPrefs, pairedLim
             <input value={name} onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => e.key === "Enter" && saveName()} maxLength={60} />
           </label>
           <PicSetting ws={ws} />
+          <StatusSetting ws={ws} />
           <div className="field">
             <span>Account</span>
             {account ? (
@@ -179,6 +181,18 @@ export function SettingsDialog({ backend, ws, config, prefs, setPrefs, pairedLim
               Quiet mode <small className="muted">Neutral avatars and no color beyond the blue dots.</small>
             </span>
           </label>
+          <label className="check">
+            <input type="checkbox" checked={prefs.density === "compact"} onChange={(e) => setPrefs({ ...prefs, density: e.target.checked ? "compact" : "comfortable" })} />
+            <span>
+              Compact <small className="muted">Tighter messages, so more fit on screen.</small>
+            </span>
+          </label>
+          <label className="check">
+            <input type="checkbox" checked={prefs.threadsInline} onChange={(e) => setPrefs({ ...prefs, threadsInline: e.target.checked })} />
+            <span>
+              Threads under their message <small className="muted">Instead of in a panel beside the channel.</small>
+            </span>
+          </label>
         </section>
 
         <section>
@@ -190,6 +204,13 @@ export function SettingsDialog({ backend, ws, config, prefs, setPrefs, pairedLim
             </label>
           ))}
           <QuietSettings prefs={prefs} setPrefs={setPrefs} />
+          <label className="check">
+            <input type="checkbox" checked={prefs.morningCatchUp} onChange={(e) => setPrefs({ ...prefs, morningCatchUp: e.target.checked })} />
+            <span>
+              Start each day with Catch up <small className="muted">The first time you open Atrium each day, if anything happened.</small>
+            </span>
+          </label>
+          <p className="muted small-note">Your Mac's Focus and Windows' Do not disturb hold Atrium's notifications back too.</p>
         </section>
 
         <TeamEmojiSettings ws={ws} />

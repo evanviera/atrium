@@ -8,7 +8,7 @@ import { ago } from "../lib/time.js";
 import { Avatar } from "./Avatar.js";
 
 /** Everything you missed in one place, instead of a sidebar full of counts. */
-export function CatchUp({ ws, onOpen }: { ws: WorkspaceState; onOpen(room: string): void }) {
+export function CatchUp({ ws, onOpen, greeting }: { ws: WorkspaceState; onOpen(room: string): void; greeting?: boolean }) {
   const { view, me, marks, markAllRead, markRead } = ws;
   const people = [...view.profiles.values()];
   const sections: { room: string; label: string; items: Message[]; forMe: boolean }[] = [];
@@ -33,7 +33,7 @@ export function CatchUp({ ws, onOpen }: { ws: WorkspaceState; onOpen(room: strin
       <header className="room-head">
         <div className="room-title">
           <h1>Catch up</h1>
-          <p className="room-purpose">What you missed, with direct messages and mentions first.</p>
+          <p className="room-purpose">{greeting ? `${dayGreeting()}. Here's what came in since you were last here.` : "What you missed, with direct messages and mentions first."}</p>
         </div>
         {sections.length > 0 && (
           <button className="btn" onClick={markAllRead}>
@@ -78,4 +78,9 @@ export function CatchUp({ ws, onOpen }: { ws: WorkspaceState; onOpen(room: strin
       </div>
     </section>
   );
+}
+
+function dayGreeting(): string {
+  const h = new Date().getHours();
+  return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }

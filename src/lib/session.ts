@@ -39,6 +39,9 @@ export class Session {
   private listeners = new Set<Listener>();
   private socket: WebSocket | null = null;
   private outbox: Envelope[] = [];
+  /** Your events the relay hasn't confirmed yet: event id -> envelopes still out. */
+  readonly pending = new Map<string, number>();
+  private envEvent = new Map<string, string>();
   private retry = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
@@ -209,7 +212,13 @@ export class Session {
         console.warn("Couldn't write to the shared folder", e);
       }
     }
-    for (const env of this.sealFor(event)) this.send(env);
+    const envs = this.sealFor(event);
+    if (envs.length) {
+      this.pending.set(event.id, envs.length);
+      for (const env of envs) this.envEvent.set(env.id, event.id);
+      this.emit(null);
+    }
+    for (const env of envs) this.send(env);
     return event;
   }
 
@@ -300,7 +309,7 @@ export class Session {
   }
 
   private onRelayMessage(data: string) {
-    let msg: { t: string; seq?: number; env?: Envelope; msg?: string };
+    let msg: { t: string; seq?: number; env?: Envelope; msg?: string; id?: string };
     try {
       msg = JSON.parse(data);
     } catch {
@@ -321,7 +330,19 @@ export class Session {
       if (fresh.length) void this.backend.appendCache(this.config.id, fresh.map((e) => JSON.stringify(e)));
     } else if (msg.t === "ok") {
       this.seenSeq(msg.seq);
+      this.confirmed(msg.id);
     }
+  }
+
+  /** The relay took one of our envelopes. */
+  private confirmed(envId: string | undefined) {
+    const ev = envId ? this.envEvent.get(envId) : undefined;
+    if (!envId || !ev) return;
+    this.envEvent.delete(envId);
+    const left = (this.pending.get(ev) ?? 1) - 1;
+    if (left > 0) this.pending.set(ev, left);
+    else this.pending.delete(ev);
+    this.emit(null);
   }
 
   stop() {

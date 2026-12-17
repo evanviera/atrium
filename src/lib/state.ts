@@ -44,6 +44,26 @@ export interface Profile {
   name: string;
   /** Profile picture: a small square data: URL, from the latest ["pic", url] (["pic", ""] removes it). */
   pic?: string;
+  /** A short status note until a time (["status", text, until ms]; "" clears it, until 0 = no end). */
+  status?: { text: string; until: number };
+  /** Their time zone (IANA name, from ["tz", name]), for "it's 9:40 PM for Ann". */
+  tz?: string;
+}
+
+/** A status note that hasn't ended yet. */
+export function liveStatus(p: Profile | undefined, now = Date.now()): string | null {
+  const s = p?.status;
+  return s && s.text && (!s.until || s.until > now) ? s.text : null;
+}
+
+function validTz(tz: string): boolean {
+  if (!/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/.test(tz) || tz.length > 40) return false;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Small enough to ride inside the signed profile event. */
@@ -109,6 +129,8 @@ export interface WorkspaceView {
   limn: Map<string, string>;
   /** Team emoji by name, oldest first. Only admins add or remove them. */
   emoji: Map<string, TeamEmoji>;
+  /** Person -> when anything of theirs last arrived (channels and the workspace room). */
+  lastSeen: Map<string, number>;
 }
 
 export function slugify(name: string): string {
@@ -235,9 +257,18 @@ export function buildView(events: Iterable<AtriumEvent>, owner: string | null = 
       case "profile": {
         if (e.room !== WORKSPACE_ROOM) break;
         // A profile event without a picture keeps the one already set.
+        // The same for a status note and a time zone.
         const pic = tag(e, "pic");
-        const prev = profiles.get(who(e))?.pic;
-        profiles.set(who(e), { pubkey: who(e), name: e.content.trim().slice(0, 60) || "Someone", pic: pic === undefined ? prev : pic && isPic(pic) ? pic : undefined });
+        const before = profiles.get(who(e));
+        const st = tagsOf(e, "status").length ? e.tags.find((t) => t[0] === "status") : undefined;
+        const tz = tag(e, "tz");
+        profiles.set(who(e), {
+          pubkey: who(e),
+          name: e.content.trim().slice(0, 60) || "Someone",
+          pic: pic === undefined ? before?.pic : pic && isPic(pic) ? pic : undefined,
+          status: st ? (st[1] ? { text: st[1].slice(0, 80), until: Number(st[2]) || 0 } : undefined) : before?.status,
+          tz: tz && validTz(tz) ? tz : before?.tz
+        });
         // Who this person is in a Limn vault, said by their own computer.
         for (const t of e.tags) if (t[0] === "limn" && LIMN_ID.test(t[1] ?? "") && LIMN_ID.test(t[2] ?? "")) limn.set(`${t[1]}:${t[2]}`, who(e));
         break;
@@ -333,13 +364,25 @@ export function buildView(events: Iterable<AtriumEvent>, owner: string | null = 
   // A deleted message with no replies leaves no trace in the channel.
   for (const [room, list] of rooms) rooms.set(room, list.filter((m) => !m.deleted || m.replies.some((r) => !r.deleted)));
 
+  const lastSeen = new Map<string, number>();
+  for (const e of sorted) if (!isDm(e.room)) lastSeen.set(who(e), e.at);
   const channelList = [...channels.values()].sort((a, b) => a.createdAt - b.createdAt);
   const removedProfiles: Profile[] = [];
   for (const p of members.removed.keys()) {
     removedProfiles.push(profiles.get(p) ?? { pubkey: p, name: `Someone (${p.slice(0, 6)})` });
     profiles.delete(p);
   }
-  return { personOf, devices, members, removedProfiles, emails, channels: channelList, profiles, rooms, now, latest, limn, emoji };
+  return { personOf, devices, members, removedProfiles, emails, channels: channelList, profiles, rooms, now, latest, limn, emoji, lastSeen };
+}
+
+/** A message or reply in a room, by id. */
+export function findMessage(view: WorkspaceView, room: string, id: string): Message | undefined {
+  for (const m of view.rooms.get(room) ?? []) {
+    if (m.id === id) return m;
+    const r = m.replies.find((x) => x.id === id);
+    if (r) return r;
+  }
+  return undefined;
 }
 
 /** The person a device belongs to. */
@@ -373,4 +416,9 @@ export function findMentions(text: string, profiles: Iterable<Profile>): string[
     }
   }
   return [...out];
+}
+
+/** The last item of a list (Array.prototype.at isn't in this build's target). */
+export function last<T>(list: T[]): T | undefined {
+  return list[list.length - 1];
 }

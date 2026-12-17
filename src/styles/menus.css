@@ -1,0 +1,281 @@
+/* Floating things: right-click menus, Send later, the person card. */
+
+.context-menu,
+.send-later,
+.person-card {
+  z-index: 70;
+  background: var(--ui-surface-raised);
+  border: 1px solid var(--ui-border-soft);
+  border-radius: var(--ui-radius-sm);
+  box-shadow: var(--ui-shadow);
+}
+
+.context-menu {
+  position: fixed;
+  display: grid;
+  min-width: 200px;
+  max-width: 300px;
+  padding: var(--ui-space-2);
+}
+
+.context-menu.submenu {
+  position: static;
+  margin: var(--ui-space-1) 0 var(--ui-space-1) var(--ui-space-5);
+  min-width: 0;
+  box-shadow: none;
+}
+
+.menu-divider {
+  height: 1px;
+  margin: var(--ui-space-2) var(--ui-space-3);
+  background: var(--ui-border-soft);
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-5);
+  width: 100%;
+  min-height: 28px;
+  padding: 0 var(--ui-space-4);
+  color: var(--ui-text);
+  font-size: var(--ui-text-sm);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  cursor: pointer;
+}
+
+.menu-item:hover,
+.menu-item:focus-visible,
+.menu-item.open {
+  color: var(--ui-text-strong);
+  background: var(--ui-surface-hover);
+  outline: none;
+}
+
+.menu-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.menu-item:disabled:hover {
+  background: transparent;
+}
+
+.menu-item.danger {
+  color: var(--ui-danger);
+}
+
+.menu-hint {
+  color: var(--ui-text-faint);
+  font-size: var(--ui-text-xs);
+  white-space: nowrap;
+}
+
+/* Send later: a small menu above the box you type in. */
+.composer-row {
+  position: relative;
+}
+
+.send-later {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--ui-space-3));
+  display: grid;
+  width: 280px;
+  padding: var(--ui-space-2);
+}
+
+.send-later-head {
+  padding: var(--ui-space-3) var(--ui-space-4) var(--ui-space-2);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.send-later-custom {
+  display: flex;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-3) var(--ui-space-4) var(--ui-space-3);
+  border-top: 1px solid var(--ui-border-soft);
+  margin-top: var(--ui-space-2);
+}
+
+.send-later-custom input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  font-size: var(--ui-text-sm);
+}
+
+.scheduled-bar {
+  display: grid;
+  gap: var(--ui-space-2);
+  margin: 0 var(--ui-space-7) var(--ui-space-3);
+}
+
+.thread-panel .scheduled-bar {
+  margin: 0 0 var(--ui-space-3);
+}
+
+.scheduled-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-4);
+  padding: var(--ui-space-2) var(--ui-space-2) var(--ui-space-2) var(--ui-space-5);
+  font-size: var(--ui-text-sm);
+  background: var(--ui-surface-2);
+  border: 1px solid var(--ui-border-soft);
+  border-radius: var(--ui-radius-sm);
+}
+
+.scheduled-when {
+  color: var(--ui-text-muted);
+  white-space: nowrap;
+}
+
+.scheduled-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Names and pictures open a person's card. */
+.person-btn {
+  display: inline;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.person-btn:hover .message-author {
+  text-decoration: underline;
+}
+
+.person-card {
+  position: fixed;
+  display: grid;
+  gap: var(--ui-space-4);
+  width: 280px;
+  padding: var(--ui-space-5);
+  font-size: var(--ui-text-sm);
+}
+
+.person-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-5);
+}
+
+.person-card-pic .avatar {
+  width: 48px;
+  height: 48px;
+  font-size: var(--ui-text-lg);
+}
+
+.person-card-name {
+  color: var(--ui-text-strong);
+  font-size: var(--ui-text-base);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.person-card-status {
+  margin: 0;
+  color: var(--ui-text);
+}
+
+.person-card-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--ui-space-2) var(--ui-space-5);
+  margin: 0;
+}
+
+.person-card-facts dt {
+  color: var(--ui-text-muted);
+}
+
+.person-card-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.person-card .btn {
+  justify-self: start;
+}
+
+/* Status and the "more" pieces in Settings. */
+.status-setting {
+  gap: var(--ui-space-4);
+}
+
+.status-now {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-4);
+}
+
+.status-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+
+.status-custom {
+  display: flex;
+  gap: var(--ui-space-3);
+}
+
+.status-custom input {
+  flex: 1;
+  min-width: 0;
+}
+
+.small-note {
+  margin: var(--ui-space-2) 0 0;
+  font-size: var(--ui-text-sm);
+}
+
+/* First run */
+.first-run p {
+  margin: 0;
+}
+
+.first-run-list {
+  display: grid;
+  gap: var(--ui-space-3);
+  margin: 0;
+  padding-left: var(--ui-space-6);
+}
+
+.first-run-keys {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--ui-space-3) var(--ui-space-6);
+  margin: 0;
+  padding: var(--ui-space-5);
+  background: var(--ui-surface-2);
+  border-radius: var(--ui-radius-sm);
+}
+
+.first-run-keys dt {
+  color: var(--ui-text-strong);
+  font-family: var(--ui-font-mono);
+  font-size: var(--ui-text-sm);
+}
+
+.first-run-keys dd {
+  margin: 0;
+  color: var(--ui-text-muted);
+}

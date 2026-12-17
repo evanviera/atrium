@@ -4,9 +4,11 @@
 @import "./styles/shell.css";
 @import "./styles/room.css";
 @import "./styles/views.css";
+@import "./styles/panels.css";
 @import "./styles/dialogs.css";
 @import "./styles/images.css";
 @import "./styles/links.css";
 @import "./styles/emoji.css";
+@import "./styles/menus.css";
 @import "./styles/account.css";
 @import "./styles/accents.css";

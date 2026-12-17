@@ -3,6 +3,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 async function person(browser: Browser): Promise<Page> {
   const ctx = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
   const page = await ctx.newPage();
+  await page.addLocatorHandler(page.getByRole("button", { name: "Start talking" }), async (b) => b.click());
   await page.goto("/");
   return page;
 }
@@ -50,7 +51,7 @@ test("two people talk in a channel, in a thread and in a DM", async ({ browser }
   await expect(ann.getByText("glad to be here")).toBeVisible();
   await expect(ann.locator(".mention.me")).toHaveText("@Ann");
 
-  // A thread unfolds inline under the message.
+  // A thread opens in a panel beside the channel.
   const first = ann.getByTestId("message").filter({ hasText: "First message" });
   await first.hover();
   await first.getByRole("button", { name: "Reply in thread" }).click();
@@ -78,8 +79,8 @@ test("two people talk in a channel, in a thread and in a DM", async ({ browser }
   await bo.getByRole("dialog").getByRole("button", { name: "Ann" }).click();
   await bo.getByLabel("Message Ann").fill("psst, a private note");
   await bo.getByLabel("Message Ann").press("Enter");
-  await expect(ann.getByRole("button", { name: "Bo" })).toBeVisible();
-  await ann.getByRole("button", { name: "Bo" }).click();
+  await expect(ann.getByRole("navigation").getByRole("button", { name: /^Bo/ })).toBeVisible();
+  await ann.getByRole("navigation").getByRole("button", { name: /^Bo/ }).click();
   await expect(ann.getByText("psst, a private note")).toBeVisible();
 
   // Edits and deletes travel too.

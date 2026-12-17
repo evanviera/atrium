@@ -1,0 +1,393 @@
+/* The room with a thread panel beside it, the room header's tools, and the
+   Threads, People and Pictures-and-files views. */
+
+.room-split {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+
+.room-split > .room {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.thread-panel {
+  display: flex;
+  flex: 0 0 min(420px, 42%);
+  flex-direction: column;
+  min-width: 300px;
+  min-height: 0;
+  background: var(--ui-surface-1);
+  border-left: 1px solid var(--ui-border-soft);
+}
+
+.thread-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-4);
+  min-height: 64px;
+  padding: var(--ui-space-5) var(--ui-space-5) var(--ui-space-4) var(--ui-space-6);
+  border-bottom: 1px solid var(--ui-border-soft);
+  -webkit-app-region: drag;
+}
+
+.thread-panel-head button {
+  -webkit-app-region: no-drag;
+}
+
+.thread-panel-head h2 {
+  margin: 0;
+  color: var(--ui-text-strong);
+  font-size: var(--ui-text-base);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.thread-panel-head .muted {
+  font-size: var(--ui-text-sm);
+}
+
+.thread-panel-list {
+  flex: 1;
+  min-height: 0;
+  padding: var(--ui-space-4) 0;
+  overflow-y: auto;
+  user-select: text;
+}
+
+.thread-panel-list > .message {
+  padding: var(--ui-space-3) var(--ui-space-6);
+}
+
+.thread-panel-count {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-4);
+  margin: var(--ui-space-4) var(--ui-space-6);
+  font-size: var(--ui-text-xs);
+}
+
+.thread-panel-count::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--ui-border-soft);
+}
+
+.thread-panel .thread {
+  margin: 0 var(--ui-space-6);
+  padding-left: 0;
+  border-left: 0;
+}
+
+.thread-panel .composer {
+  margin: var(--ui-space-3) var(--ui-space-6) var(--ui-space-6);
+}
+
+/* Header: star, Messages | Pictures and files, notification level. */
+.room-title h1 {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+}
+
+.star-btn {
+  padding: 0 var(--ui-space-2);
+  color: var(--ui-text-faint);
+  font-size: var(--ui-text-base);
+  line-height: 1;
+  background: transparent;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  cursor: pointer;
+}
+
+.star-btn:hover,
+.star-btn.on {
+  color: var(--ui-text-strong);
+}
+
+.room-purpose.static {
+  cursor: default;
+}
+
+.room-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ui-space-4);
+  -webkit-app-region: no-drag;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  background: var(--ui-surface-3);
+  border-radius: var(--ui-radius-sm);
+}
+
+.segmented button {
+  height: 24px;
+  padding: 0 var(--ui-space-4);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight-medium);
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  cursor: pointer;
+}
+
+.segmented button.on {
+  color: var(--ui-text-strong);
+  background: var(--ui-surface-1);
+}
+
+.level-select {
+  height: 28px;
+  padding: 0 var(--ui-space-3);
+  font-size: var(--ui-text-sm);
+}
+
+/* Drop anywhere in a room to attach. */
+.drop-hint {
+  position: absolute;
+  inset: var(--ui-space-4);
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  color: var(--ui-accent-text);
+  font-weight: var(--ui-weight-semibold);
+  background: var(--ui-overlay);
+  border: 2px dashed var(--ui-accent-border);
+  border-radius: var(--ui-radius-lg);
+  pointer-events: none;
+}
+
+.their-time {
+  margin: 0 var(--ui-space-7) var(--ui-space-3);
+  color: var(--ui-text-faint);
+  font-size: var(--ui-text-xs);
+}
+
+/* Day dividers open a date picker to jump. */
+.day-label {
+  padding: 2px var(--ui-space-3);
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--ui-radius-pill);
+  cursor: pointer;
+}
+
+.day-label:hover {
+  color: var(--ui-text-strong);
+  background: var(--ui-surface-3);
+}
+
+/* Pictures and files */
+.media-view {
+  padding: var(--ui-space-5) var(--ui-space-7);
+}
+
+.media-heading {
+  margin: var(--ui-space-5) 0 var(--ui-space-4);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.media-heading:first-child,
+.empty + .media-heading {
+  margin-top: 0;
+}
+
+.media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: var(--ui-space-3);
+}
+
+.media-tile {
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  background: var(--ui-surface-3);
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  cursor: zoom-in;
+}
+
+.media-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity var(--ui-duration-fast);
+}
+
+.media-tile:hover img {
+  opacity: 0.85;
+}
+
+.media-files {
+  display: grid;
+  gap: var(--ui-space-3);
+  max-width: 640px;
+}
+
+/* Threads and People pages */
+.thread-row.new .message-author {
+  color: var(--ui-text-strong);
+}
+
+.thread-row-last {
+  display: block;
+  margin-top: var(--ui-space-2);
+  font-size: var(--ui-text-sm);
+}
+
+.list-heading {
+  margin: var(--ui-space-5) var(--ui-space-7) var(--ui-space-3);
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.list-heading:first-child {
+  margin-top: 0;
+}
+
+.people-list {
+  padding-left: var(--ui-space-7);
+  padding-right: var(--ui-space-7);
+}
+
+.people-row {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-5);
+  padding: var(--ui-space-4) 0;
+  border-bottom: 1px solid var(--ui-border-soft);
+}
+
+.people-body {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+  font-size: var(--ui-text-sm);
+}
+
+.people-name {
+  color: var(--ui-text-strong);
+  font-size: var(--ui-text-base);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.people-role {
+  margin-left: var(--ui-space-3);
+  color: var(--ui-text-faint);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-medium);
+}
+
+/* Messages: sending status, the More button, videos. */
+.message.sending .message-text {
+  opacity: 0.6;
+}
+
+.message-sending {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  margin-top: var(--ui-space-1);
+  color: var(--ui-text-faint);
+  font-size: var(--ui-text-xs);
+}
+
+.link-btn {
+  padding: 0;
+  color: var(--ui-accent-text);
+  font: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+.message-status {
+  color: var(--ui-text-muted);
+  font-size: var(--ui-text-xs);
+}
+
+.thread-toggle.new {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+}
+
+.video {
+  display: block;
+  max-width: min(100%, 560px);
+  max-height: 360px;
+  background: var(--ui-surface-3);
+  border-radius: var(--ui-radius-sm);
+}
+
+.later-btn {
+  font-size: var(--ui-text-base);
+}
+
+/* Sidebar: status dot on people, dragging channels into order. */
+.nav-status {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--ui-text-muted);
+  border-radius: var(--ui-radius-pill);
+}
+
+.drop-before {
+  box-shadow: inset 0 2px 0 var(--ui-accent);
+}
+
+.nav-item[draggable="true"] {
+  cursor: pointer;
+}
+
+/* Compact density: tighter messages, same type sizes. */
+:root[data-density="compact"] .message {
+  gap: var(--ui-space-4);
+  padding-top: var(--ui-space-1);
+  padding-bottom: var(--ui-space-1);
+}
+
+:root[data-density="compact"] .message.grouped {
+  padding-top: 0;
+}
+
+:root[data-density="compact"] .message .avatar {
+  width: var(--ui-size-avatar-small);
+  height: var(--ui-size-avatar-small);
+}
+
+:root[data-density="compact"] .message:not(.reply) {
+  grid-template-columns: 28px minmax(0, 1fr);
+}
+
+:root[data-density="compact"] .day-divider,
+:root[data-density="compact"] .new-divider {
+  margin-top: var(--ui-space-4);
+  margin-bottom: var(--ui-space-2);
+}
+
+:root[data-density="compact"] .nav-item {
+  min-height: 26px;
+}

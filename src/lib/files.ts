@@ -1,3 +1,4 @@
+import type { Backend } from "../ipc";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 
@@ -57,4 +58,19 @@ export function sizeText(n: number): string {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
   return `${(n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+}
+
+const MIME: Record<string, string> = { mp4: "video/mp4", m4v: "video/mp4", mov: "video/quicktime", webm: "video/webm", pdf: "application/pdf" };
+const fileUrls = new Map<string, Promise<string | null>>();
+
+/** A URL for a posted file's bytes if this computer has it (to play a video in place). */
+export function fileBlobUrl(backend: Backend, workspace: string, folder: string | null, f: Pick<FileRef, "hash" | "ext">): Promise<string | null> {
+  const key = `${workspace}:${f.hash}`;
+  let p = fileUrls.get(key);
+  if (!p) {
+    p = backend.loadFile(workspace, folder, filePath(f)).then((bytes) => (bytes ? URL.createObjectURL(new Blob([bytes as BlobPart], { type: MIME[f.ext] ?? "application/octet-stream" })) : null));
+    fileUrls.set(key, p);
+    void p.then((u) => u || fileUrls.delete(key));
+  }
+  return p;
 }

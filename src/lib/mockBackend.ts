@@ -105,6 +105,11 @@ export function mockBackend(): Backend {
       // Recorded for the e2e tests.
       set("opened", JSON.stringify([...(JSON.parse(get("opened") ?? "[]") as string[]), url]));
     },
+    async dragOut(_w, _f, path) {
+      // Recorded for the e2e tests.
+      set("opened", JSON.stringify([...(JSON.parse(get("opened") ?? "[]") as string[]), `drag:${path}`]));
+      return true;
+    },
     async migrateFolder() {
       return 0;
     },

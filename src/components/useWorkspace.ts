@@ -7,11 +7,18 @@ import { noticeText } from "../lib/pairing.js";
 import type { RelayStatus } from "../lib/session";
 import { Session } from "../lib/session.js";
 import type { WorkspaceView } from "../lib/state";
-import { buildView, displayName, personOf } from "../lib/state.js";
+import { buildView, displayName, findMessage, personOf } from "../lib/state.js";
 import type { Prefs, ReadMarks, Saved } from "../lib/prefs";
 import type { ImageRef } from "../lib/images";
 import { fullImageUrl } from "../lib/images.js";
-import { isQuietNow, loadMuted, loadReadMarks, loadSaved, saveMuted, saveReadMarks, saveSaved } from "../lib/prefs.js";
+import type { FileRef } from "../lib/files";
+import { fileBlobUrl } from "../lib/files.js";
+import { dragIcon } from "../lib/dragIcon.js";
+import { isQuietNow, loadReadMarks, loadSaved, saveReadMarks, saveSaved } from "../lib/prefs.js";
+import type { Level } from "../lib/personal";
+import { loadLevels, loadThreadMarks, saveLevels, saveThreadMarks } from "../lib/personal.js";
+import type { Later } from "./useLater";
+import { useLater } from "./useLater.js";
 import type { KeyGrant } from "../lib/keys";
 
 export interface WorkspaceState {
@@ -34,12 +41,28 @@ export interface WorkspaceState {
   openFile(path: string, reveal?: boolean): Promise<void>;
   /** The full image, if it's on this computer yet. */
   imageUrl(ref: ImageRef): Promise<string | null>;
+  /** Any posted file's bytes as a URL, if it's on this computer yet. */
+  fileUrl(f: Pick<FileRef, "hash" | "ext">): Promise<string | null>;
+  /** Drag a posted file out to another app. */
+  dragOut(path: string, preview?: string): void;
   markRead(room: string): void;
   markAllRead(): void;
   isUnread(room: string): boolean;
   /** Channels you've muted (on this computer). */
   muted: Set<string>;
   toggleMute(room: string): void;
+  /** How much each channel tells you (on this computer); unset = "mentions". */
+  levels: Record<string, Level>;
+  setLevel(room: string, level: Level): void;
+  /** Mark a room unread from a message on (it stays unread until you leave and come back). */
+  markUnread(room: string, at: number): void;
+  /** Thread id -> newest reply you've seen there. */
+  threadMarks: Record<string, number>;
+  markThreadSeen(id: string, at: number): void;
+  /** Your messages the relay hasn't confirmed yet. */
+  pending: Set<string>;
+  /** Reminders and messages waiting to send. */
+  later: Later;
   /** Messages saved for later (on this computer), newest first. */
   saved: Saved[];
   toggleSaved(room: string, id: string): void;
@@ -63,10 +86,14 @@ export function useWorkspace(
   const [marks, setMarks] = useState<ReadMarks>(() => loadReadMarks(config.id));
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
-  const [muted, setMuted] = useState<Set<string>>(() => loadMuted(config.id));
+  const [levels, setLevels] = useState<Record<string, Level>>(() => loadLevels(config.id));
+  const muted = useMemo(() => new Set(Object.keys(levels).filter((r) => levels[r] === "muted")), [levels]);
+  const levelsRef = useRef(levels);
+  levelsRef.current = levels;
+  const [threadMarks, setThreadMarks] = useState<Record<string, number>>(() => loadThreadMarks(config.id));
+  const [pending, setPending] = useState<Set<string>>(new Set());
+  const held = useRef(new Set<string>());
   const [saved, setSaved] = useState<Saved[]>(() => loadSaved(config.id));
-  const mutedRef = useRef(muted);
-  mutedRef.current = muted;
   const activeRef = useRef(activeRoom);
   activeRef.current = activeRoom;
   const seqRef = useRef(onSeq);
@@ -92,11 +119,13 @@ export function useWorkspace(
     setSession(s);
     setLoading(true);
     setMarks(loadReadMarks(config.id));
-    setMuted(loadMuted(config.id));
+    setLevels(loadLevels(config.id));
+    setThreadMarks(loadThreadMarks(config.id));
     setSaved(loadSaved(config.id));
     const off = s.subscribe((arrival) => {
       setView(s.view);
       setStatus(s.status);
+      setPending((cur) => (cur.size === s.pending.size && [...cur].every((x) => s.pending.has(x)) ? cur : new Set(s.pending.keys())));
       if (!arrival?.live) return;
       for (const e of arrival.events) maybeNotify(e, s);
     });
@@ -123,8 +152,9 @@ export function useWorkspace(
     if (p.notify === "none" || isQuietNow(p)) return;
     const mentioned = tagsOf(e, "p").includes(s.person);
     const forMe = isDm(e.room) || mentioned;
-    if (p.notify === "mentions" && !forMe) return;
-    if (mutedRef.current.has(e.room) && !mentioned) return;
+    const level = levelsRef.current[e.room];
+    if (level === "muted" && !mentioned) return;
+    if (p.notify === "mentions" && !forMe && level !== "all") return;
     if (document.hasFocus() && activeRef.current === e.room) return;
     const who = displayName(s.view, personOf(s.view, e.pubkey));
     const where = isDm(e.room) ? who : `${who} in #${s.view.channels.find((c) => c.id === e.room)?.name ?? e.room}`;
@@ -138,6 +168,11 @@ export function useWorkspace(
   const saveFile = useCallback((path: string, bytes: Uint8Array) => backend.saveFile(config.id, config.folder, path, bytes), [backend, config.id, config.folder]);
   const openFile = useCallback((path: string, reveal = false) => backend.openFile(config.id, config.folder, path, reveal), [backend, config.id, config.folder]);
   const imageUrl = useCallback((ref: ImageRef) => fullImageUrl(backend, config.id, config.folder, ref), [backend, config.id, config.folder]);
+  const fileUrl = useCallback((f: Pick<FileRef, "hash" | "ext">) => fileBlobUrl(backend, config.id, config.folder, f), [backend, config.id, config.folder]);
+  const dragOut = useCallback(
+    (path: string, preview?: string) => void dragIcon(preview, path).then((icon) => backend.dragOut(config.id, config.folder, path, icon)).catch(() => {}),
+    [backend, config.id, config.folder]
+  );
 
   const markRead = useCallback(
     (room: string) => {
@@ -169,20 +204,49 @@ export function useWorkspace(
     [view, marks, me, muted]
   );
 
-  const toggleMute = useCallback(
-    (room: string) =>
-      setMuted((cur) => {
-        const next = new Set(cur);
-        if (!next.delete(room)) next.add(room);
-        saveMuted(config.id, next);
+  const setLevel = useCallback(
+    (room: string, level: Level) =>
+      setLevels((cur) => {
+        const next = { ...cur };
+        if (level === "mentions") delete next[room];
+        else next[room] = level;
+        saveLevels(config.id, next);
+        return next;
+      }),
+    [config.id]
+  );
+  const toggleMute = useCallback((room: string) => setLevel(room, levelsRef.current[room] === "muted" ? "mentions" : "muted"), [setLevel]);
+
+  const markUnread = useCallback(
+    (room: string, at: number) => {
+      held.current.add(room);
+      setMarks((m) => {
+        const next = { ...m, [room]: at - 1 };
+        saveReadMarks(config.id, next);
+        return next;
+      });
+    },
+    [config.id]
+  );
+
+  const markThreadSeen = useCallback(
+    (thread: string, at: number) =>
+      setThreadMarks((cur) => {
+        if ((cur[thread] ?? 0) >= at) return cur;
+        const next = { ...cur, [thread]: at };
+        saveThreadMarks(config.id, next);
         return next;
       }),
     [config.id]
   );
 
-  // The room you're looking at is read as new messages arrive.
+  // The room you're looking at is read as new messages arrive, unless you
+  // just marked it unread (that holds until you leave it).
   useEffect(() => {
-    if (activeRoom && document.hasFocus()) markRead(activeRoom);
+    for (const r of held.current) if (r !== activeRoom) held.current.delete(r);
+  }, [activeRoom]);
+  useEffect(() => {
+    if (activeRoom && document.hasFocus() && !held.current.has(activeRoom)) markRead(activeRoom);
   }, [activeRoom, view, markRead]);
 
   const toggleSaved = useCallback(
@@ -195,9 +259,22 @@ export function useWorkspace(
     [config.id]
   );
 
+  // A reminder rings as a quiet notice (held back in quiet hours) and the message waits in Saved.
+  const later = useLater(config.id, !loading && !!session, publish, (r) => {
+    setSaved((cur) => {
+      const next = [{ id: r.id, room: r.room, at: Date.now() }, ...cur.filter((x) => x.id !== r.id)].slice(0, 500);
+      saveSaved(config.id, next);
+      return next;
+    });
+    if (!isQuietNow(prefsRef.current) && prefsRef.current.notify !== "none") {
+      const m = session ? findMessage(session.view, r.room, r.id) : undefined;
+      void backend.notify("Reminder", (m?.text || "A message you asked to be reminded about").slice(0, 200));
+    }
+  });
+
   const id = config.id;
   return useMemo(
-    () => ({ session, id, me, device, view, status, loading, marks, publish, saveFile, openFile, imageUrl, markRead, markAllRead, isUnread, muted, toggleMute, saved, toggleSaved }),
-    [session, id, me, device, view, status, loading, marks, publish, saveFile, openFile, imageUrl, markRead, markAllRead, isUnread, muted, toggleMute, saved, toggleSaved]
+    () => ({ session, id, me, device, view, status, loading, marks, publish, saveFile, openFile, imageUrl, fileUrl, dragOut, markRead, markAllRead, isUnread, muted, toggleMute, levels, setLevel, markUnread, threadMarks, markThreadSeen, pending, later, saved, toggleSaved }),
+    [session, id, me, device, view, status, loading, marks, publish, saveFile, openFile, imageUrl, fileUrl, dragOut, markRead, markAllRead, isUnread, muted, toggleMute, levels, setLevel, markUnread, threadMarks, markThreadSeen, pending, later, saved, toggleSaved]
   );
 }
