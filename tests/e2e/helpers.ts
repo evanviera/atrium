@@ -1,8 +1,10 @@
 import { expect, type Browser, type Page } from "@playwright/test";
 
-export async function person(browser: Browser): Promise<Page> {
+export async function person(browser: Browser, opts: { keepWelcome?: boolean } = {}): Promise<Page> {
   const ctx = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
   const page = await ctx.newPage();
+  // The one-time welcome: close it whenever it shows up (welcome.spec checks it).
+  if (!opts.keepWelcome) await page.addLocatorHandler(page.getByRole("button", { name: "Start talking" }), async (b) => b.click());
   await page.goto("/");
   return page;
 }

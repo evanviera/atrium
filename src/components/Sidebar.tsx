@@ -1,7 +1,10 @@
 import type { WorkspaceConfig } from "../types";
 import type { WorkspaceState } from "./useWorkspace";
 import { dmPeer } from "../lib/events.js";
-import { displayName, dmRooms, MAX_CHANNELS } from "../lib/state.js";
+import { useState } from "react";
+import { displayName, dmRooms, liveStatus, MAX_CHANNELS } from "../lib/state.js";
+import type { SidebarLayout } from "../lib/personal";
+import { arrange, moveInOrder } from "../lib/personal.js";
 import { Avatar } from "./Avatar.js";
 
 interface Props {
@@ -15,15 +18,84 @@ interface Props {
   onSettings(): void;
   onSwitch(id: string): void;
   onAddWorkspace(): void;
+  layout: SidebarLayout;
+  onLayout(l: SidebarLayout): void;
+  /** Threads you're in: any at all, and any with replies you haven't seen. */
+  threads: { any: boolean; isNew: boolean };
+  /** Right-click on a room. */
+  onRoomMenu(room: string, x: number, y: number): void;
 }
 
 const STATUS_TEXT = { live: "Connected", connecting: "Connecting…", offline: "Offline. Messages send when you're back." } as const;
 
-export function Sidebar({ ws, config, workspaces, room, onRoom, onNewChannel, onNewDm, onSettings, onSwitch, onAddWorkspace }: Props) {
+export function Sidebar({ ws, config, workspaces, room, onRoom, onNewChannel, onNewDm, onSettings, onSwitch, onAddWorkspace, layout, onLayout, threads, onRoomMenu }: Props) {
   const { view, me, isUnread, status } = ws;
-  const channels = view.channels.filter((c) => !c.archived);
-  const dms = dmRooms(view, me);
+  const starred = layout.starred;
+  const allChannels = arrange(view.channels.filter((c) => !c.archived), layout.order);
+  const channels = allChannels.filter((c) => !starred.includes(c.id));
+  const allDms = dmRooms(view, me);
+  const dms = allDms.filter((r) => !starred.includes(r));
   const anyUnread = [...view.latest.keys()].some(isUnread);
+  const [dragged, setDragged] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+
+  /** Drag a channel onto another to put it there (or onto the Channels heading for the end). */
+  const dropOn = (target: string | null) => {
+    if (dragged && dragged !== target) onLayout({ ...layout, order: moveInOrder(allChannels.map((c) => c.id), dragged, target) });
+    setDragged(null);
+    setOver(null);
+  };
+  const menu = (r: string) => (e: React.MouseEvent) => {
+    e.preventDefault();
+    onRoomMenu(r, e.clientX, e.clientY);
+  };
+  const channelButton = (c: { id: string; name: string }, draggable: boolean) => (
+    <button
+      key={c.id}
+      className={`nav-item${room === c.id ? " active" : ""}${isUnread(c.id) ? " unread" : ""}${ws.muted.has(c.id) ? " muted" : ""}${over === c.id ? " drop-before" : ""}`}
+      onClick={() => onRoom(c.id)}
+      onContextMenu={menu(c.id)}
+      title={ws.muted.has(c.id) ? "Muted" : undefined}
+      draggable={draggable}
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", c.name);
+        setDragged(c.id);
+      }}
+      onDragEnd={() => {
+        setDragged(null);
+        setOver(null);
+      }}
+      onDragOver={(e) => {
+        if (!dragged) return;
+        e.preventDefault();
+        setOver(c.id);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        dropOn(c.id);
+      }}
+    >
+      <span className="nav-glyph" aria-hidden>
+        #
+      </span>
+      <span className="nav-label">{c.name}</span>
+      {isUnread(c.id) && <span className="unread-dot" aria-label="New messages" />}
+    </button>
+  );
+  const dmButton = (r: string) => {
+    const peer = dmPeer(r, me);
+    const name = displayName(view, peer);
+    const st = liveStatus(view.profiles.get(peer));
+    return (
+      <button key={r} className={`nav-item${room === r ? " active" : ""}${isUnread(r) ? " unread" : ""}`} onClick={() => onRoom(r)} onContextMenu={menu(r)} title={st ?? undefined}>
+        <Avatar name={name} pubkey={peer} small />
+        <span className="nav-label">{peer === me ? `${name} (you)` : name}</span>
+        {st && <span className="nav-status" title={st} aria-label={st} />}
+        {isUnread(r) && <span className="unread-dot" aria-label="New messages" />}
+      </button>
+    );
+  };
 
   return (
     <nav className="sidebar" aria-label="Workspace">
@@ -69,7 +141,48 @@ export function Sidebar({ ws, config, workspaces, room, onRoom, onNewChannel, on
         </button>
       )}
 
-      <div className="nav-section">
+      {threads.any && (
+        <button className={`nav-item${room === "threads" ? " active" : ""}`} onClick={() => onRoom("threads")}>
+          <span className="nav-glyph" aria-hidden>
+            ↩
+          </span>
+          <span className="nav-label">Threads</span>
+          {threads.isNew && <span className="unread-dot" aria-label="New replies" />}
+        </button>
+      )}
+
+      <button className={`nav-item${room === "people" ? " active" : ""}`} onClick={() => onRoom("people")}>
+        <span className="nav-glyph" aria-hidden>
+          ◎
+        </span>
+        <span className="nav-label">People</span>
+      </button>
+
+      {starred.length > 0 && (
+        <>
+          <div className="nav-section">
+            <span className="nav-heading">Starred</span>
+          </div>
+          {starred.map((r) => {
+            const c = allChannels.find((x) => x.id === r);
+            if (c) return channelButton(c, false);
+            return allDms.includes(r) ? dmButton(r) : null;
+          })}
+        </>
+      )}
+
+      <div
+        className={`nav-section${over === "__end" ? " drop-before" : ""}`}
+        onDragOver={(e) => {
+          if (!dragged) return;
+          e.preventDefault();
+          setOver("__end");
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          dropOn(null);
+        }}
+      >
         <span className="nav-heading">Channels</span>
         {channels.length < MAX_CHANNELS && (
           <button className="nav-add" onClick={onNewChannel} aria-label="New channel" title="New channel">
@@ -77,15 +190,7 @@ export function Sidebar({ ws, config, workspaces, room, onRoom, onNewChannel, on
           </button>
         )}
       </div>
-      {channels.map((c) => (
-        <button key={c.id} className={`nav-item${room === c.id ? " active" : ""}${isUnread(c.id) ? " unread" : ""}${ws.muted.has(c.id) ? " muted" : ""}`} onClick={() => onRoom(c.id)} title={ws.muted.has(c.id) ? "Muted" : undefined}>
-          <span className="nav-glyph" aria-hidden>
-            #
-          </span>
-          <span className="nav-label">{c.name}</span>
-          {isUnread(c.id) && <span className="unread-dot" aria-label="New messages" />}
-        </button>
-      ))}
+      {channels.map((c) => channelButton(c, true))}
 
       <div className="nav-section">
         <span className="nav-heading">Direct messages</span>
@@ -93,18 +198,8 @@ export function Sidebar({ ws, config, workspaces, room, onRoom, onNewChannel, on
           +
         </button>
       </div>
-      {dms.map((r) => {
-        const peer = dmPeer(r, me);
-        const name = displayName(view, peer);
-        return (
-          <button key={r} className={`nav-item${room === r ? " active" : ""}${isUnread(r) ? " unread" : ""}`} onClick={() => onRoom(r)}>
-            <Avatar name={name} pubkey={peer} small />
-            <span className="nav-label">{peer === me ? `${name} (you)` : name}</span>
-            {isUnread(r) && <span className="unread-dot" aria-label="New messages" />}
-          </button>
-        );
-      })}
-      {room.startsWith("dm:") && !dms.includes(room) && (
+      {dms.map(dmButton)}
+      {room.startsWith("dm:") && !allDms.includes(room) && (
         <button className="nav-item active" onClick={() => onRoom(room)}>
           <Avatar name={displayName(view, dmPeer(room, me))} pubkey={dmPeer(room, me)} small />
           <span className="nav-label">{displayName(view, dmPeer(room, me))}</span>

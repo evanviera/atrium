@@ -35,8 +35,21 @@ Evan, Dec 16. Design in [plan.md](plan.md#milestone-3-04-everyday-comfort-and-a-
 - [x] Profile pictures
 - [x] Any emoji in reactions and messages; team emoji (admins add, cap 50)
 - [x] Readable shared folder: Chat day pages, Images/ and Files/ by month, README, record in atrium-data/
-- [ ] forme.md page for message links (forme-website)
-- [ ] Release 0.4.0 together with Locus 0.6.0
+- [x] forme.md page for message links (forme-website)
+- [x] Release 0.4.0 together with Locus 0.6.0
+
+## Milestone 4: reading, writing and people, made easier (0.5)
+
+Evan, Dec 17, said yes to 27 of the 30 items in the "QoL and UI/UX wish list" doc. Design in [plan.md](plan.md#milestone-4-05-quality-of-life-and-uiux).
+
+- [x] Reading: thread panel, Threads page, ⌥↓ next unread, Esc marks read, mark unread, keep my place, jump to a date
+- [x] Writing: ⌘B/⌘I/⌘E, send later, drop anywhere in a room, quote a bit, sending status
+- [x] People: status note, person card, their local time, People page
+- [x] Calm: remind me, per-channel level, morning catch-up, Focus note (macOS and Windows already hold notifications back)
+- [x] Pictures and files: media tab, better viewer, drag out, play videos
+- [x] Polish: compact density, star and reorder channels, right-click menus, first run
+- [ ] Try on a real Mac: drag out, video playback, Focus with notifications
+- [ ] Release 0.5.0
 
 ## Later
 

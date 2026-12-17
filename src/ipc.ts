@@ -36,6 +36,8 @@ export interface Backend {
   openLink(url: string): Promise<void>;
   /** "open-link": an atrium:// link opened from outside while Atrium runs. */
   on(event: "folder-changed" | "menu" | "open-link", handler: (payload: string) => void): () => void;
+  /** Drag a posted file out to another app (Finder, Locus...); false if it isn't on this computer. */
+  dragOut(workspace: string, folder: string | null, path: string, icon: string): Promise<boolean>;
   /** Move this computer's history from an older folder layout into atrium-data/. */
   migrateFolder(folder: string): Promise<number>;
   /** The atrium:// link Atrium was started with, once. */
@@ -87,6 +89,13 @@ async function tauriBackend(): Promise<Backend> {
       if (await notifyReady) n.sendNotification({ title, body });
     },
     takeLink: () => invoke("take_link"),
+    async dragOut(workspace, folder, path, icon) {
+      const where = await invoke<string | null>("file_location", { workspace, folder, path });
+      if (!where) return false;
+      const { startDrag } = await import("@crabnebula/tauri-plugin-drag");
+      await startDrag({ item: [where], icon, mode: "copy" });
+      return true;
+    },
     migrateFolder: (folder) => invoke("migrate_folder", { folder }),
     pairingCard: (app) => invoke("pairing_card", { app }),
     locusBoard: (id, folder) => invoke("locus_board", { id, folder }),

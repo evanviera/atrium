@@ -43,8 +43,8 @@ test("mute, save for later, message links and search filters", async ({ browser 
   await join(bo, await copyFromSettings(ann, "Copy link"), "Bo");
 
   // Muted: no dot for ordinary messages.
-  await bo.getByRole("button", { name: "Mute" }).click();
-  await expect(bo.getByRole("button", { name: "Muted" })).toBeVisible();
+  await bo.getByLabel("Notifications for this channel").selectOption("muted");
+  await expect(bo.getByLabel("Notifications for this channel")).toHaveValue("muted");
   await bo.keyboard.press("Control+k");
   await bo.getByLabel("Channel or person").fill("Ann");
   await bo.getByLabel("Channel or person").press("Enter");

@@ -3,6 +3,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 async function person(browser: Browser): Promise<Page> {
   const ctx = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
   const page = await ctx.newPage();
+  await page.addLocatorHandler(page.getByRole("button", { name: "Start talking" }), async (b) => b.click());
   await page.goto("/");
   return page;
 }

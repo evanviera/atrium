@@ -24,6 +24,14 @@ import { PicsContext } from "./Avatar.js";
 import { EmojiContext } from "./Emoji.js";
 import { SavedView } from "./SavedView.js";
 import type { MessageLink } from "../lib/messageLinks";
+import type { MenuAt } from "./ContextMenu";
+import { ContextMenu } from "./ContextMenu.js";
+import { PersonCard, PersonContext } from "./PersonCard.js";
+import { ThreadsView } from "./ThreadsView.js";
+import { PeopleView } from "./PeopleView.js";
+import { FirstRun } from "./FirstRun.js";
+import { useShell } from "./useShell.js";
+import { setWelcomed, welcomed } from "../lib/personal.js";
 
 interface Props {
   backend: Backend;
@@ -45,6 +53,9 @@ interface Props {
 export const CATCH_UP = "catch-up";
 export const SEARCH = "search";
 export const SAVED = "saved";
+export const THREADS = "threads";
+export const PEOPLE = "people";
+const VIEWS = [CATCH_UP, SEARCH, SAVED, THREADS, PEOPLE];
 
 export function WorkspaceScreen(props: Props) {
   const { config, secret, account, onUpdate, onLeave } = props;
@@ -71,6 +82,11 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
   const { view, me, publish } = ws;
   useLobbyHost(ws, config, secret);
   // Limn on this computer: its vault folders (for previews) and the updates it posts here.
+  const shell = useShell(ws, config.id, prefs, room, (r) => setRoom(r), CATCH_UP);
+  const [roomMenu, setRoomMenu] = useState<MenuAt | null>(null);
+  const [person, setPerson] = useState<{ id: string; at: DOMRect } | null>(null);
+  const showPerson = useMemo(() => (id: string, at: DOMRect) => setPerson({ id, at }), []);
+  const [firstRun, setFirstRun] = useState(() => !welcomed(config.id) && !config.setup?.linkTo);
   const pairedLimn = usePairing(backend, ws, config, workspaces);
   const limnFolders = useMemo(() => [...new Set([...pairedLimn, ...prefs.limnFolders])], [pairedLimn, prefs.limnFolders]);
 
@@ -172,10 +188,10 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
   const people = useMemo(() => [...view.profiles.values()].sort((a, b) => a.name.localeCompare(b.name)), [view.profiles]);
   const pics = useMemo(() => new Map([...view.profiles.values()].filter((p) => p.pic).map((p) => [p.pubkey, p.pic!])), [view.profiles]);
   const channel = view.channels.find((c) => c.id === room && !c.archived);
-  const validRoom = room === CATCH_UP || room === SEARCH || room === SAVED || !!channel || (isDm(room) && room.split(":").includes(me));
+  const validRoom = VIEWS.includes(room) || !!channel || (isDm(room) && room.split(":").includes(me));
   const activeRoom = validRoom ? room : view.channels.find((c) => !c.archived)?.id ?? CATCH_UP;
 
-  const title = channel ? `# ${channel.name}` : isDm(activeRoom) ? displayName(view, dmPeer(activeRoom, me)) : activeRoom === SEARCH ? "Search" : activeRoom === SAVED ? "Saved" : "Catch up";
+  const title = channel ? `# ${channel.name}` : isDm(activeRoom) ? displayName(view, dmPeer(activeRoom, me)) : activeRoom === SEARCH ? "Search" : activeRoom === SAVED ? "Saved" : activeRoom === THREADS ? "Threads" : activeRoom === PEOPLE ? "People" : "Catch up";
 
   const createChannel = async (name: string, purpose: string) => {
     let id = slugify(name);
@@ -187,6 +203,7 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
 
   return (
     <PicsContext.Provider value={pics}>
+    <PersonContext.Provider value={showPerson}>
     <EmojiContext.Provider value={view.emoji}>
     <div className="app-shell">
       <Sidebar
@@ -200,6 +217,10 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
         onSettings={() => setDialog("settings")}
         onSwitch={onSwitch}
         onAddWorkspace={onAddWorkspace}
+        layout={shell.layout}
+        onLayout={shell.setLayout}
+        threads={shell.threads}
+        onRoomMenu={(r, x, y) => setRoomMenu(shell.roomMenu(r, x, y))}
       />
       <main className="main" aria-label={title}>
         {view.members.removed.has(me) || view.members.unlinked.has(ws.device) ? (
@@ -210,15 +231,30 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
             </button>
           </div>
         ) : activeRoom === CATCH_UP ? (
-          <CatchUp ws={ws} onOpen={setRoom} />
+          <CatchUp ws={ws} onOpen={setRoom} greeting={shell.greeting} />
         ) : activeRoom === SEARCH ? (
           <SearchView ws={ws} onOpen={openAt} />
         ) : activeRoom === SAVED ? (
           <SavedView ws={ws} onOpen={openAt} />
+        ) : activeRoom === THREADS ? (
+          <ThreadsView ws={ws} onOpen={(r, id) => openAt(r, id, id)} />
+        ) : activeRoom === PEOPLE ? (
+          <PeopleView ws={ws} onMessage={(p) => setRoom(dmRoom(me, p))} />
         ) : (
-          <RoomView key={activeRoom} ws={ws} room={activeRoom} channel={channel} people={people} title={title} focus={focus} linkTools={linkTools} />
+          <RoomView key={activeRoom} ws={ws} room={activeRoom} channel={channel} people={people} title={title} focus={focus} linkTools={linkTools} threadsInline={prefs.threadsInline} starred={shell.layout.starred.includes(activeRoom)} onStar={() => shell.toggleStar(activeRoom)} />
         )}
       </main>
+      {roomMenu && <ContextMenu at={roomMenu} onClose={() => setRoomMenu(null)} />}
+      {person && <PersonCard view={view} me={me} person={person.id} at={person.at} onMessage={(p) => setRoom(dmRoom(me, p))} onClose={() => setPerson(null)} />}
+      {firstRun && !dialog && !ws.loading && (
+        <FirstRun
+          name={config.name}
+          onClose={() => {
+            setWelcomed(config.id);
+            setFirstRun(false);
+          }}
+        />
+      )}
       {dialog === "settings" && (
         <SettingsDialog
           backend={backend}
@@ -259,6 +295,7 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
       )}
     </div>
     </EmojiContext.Provider>
+    </PersonContext.Provider>
     </PicsContext.Provider>
   );
 }

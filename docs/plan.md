@@ -172,6 +172,37 @@ profile pictures and fuller emoji.
   own old history into `atrium-data/` when it updates; both places are read
   meanwhile. FORMAT_VERSION 4.
 
+## Milestone 4 (0.5): quality of life and UI/UX
+
+Evan, Dec 17, said yes to 27 of 30 items in the wish list doc (not picked:
+"My words" keyword alerts, text size, an accessibility pass).
+
+- **Record (FORMAT_VERSION 5):** two new profile tags, both "no tag keeps
+  the last one": `["status", text, until ms]` (empty text clears; until 0 =
+  no end) and `["tz", IANA zone]`, published automatically when this
+  computer's zone differs from the profile's. "Last around" is the newest
+  non-DM event from that person; nothing new is sent for it.
+- **Everything else is personal and stays on the device** (`src/lib/personal.ts`):
+  per-channel levels (Everything / Mentions / Muted; Muted replaces 0.4's
+  mute list, which is migrated), thread read marks, scroll place per room,
+  sidebar order and stars, reminders, messages waiting to send, the morning
+  catch-up day, the welcome.
+- **Threads** open in a panel beside the room by default; "Threads under their
+  message" in Settings brings back 0.4's inline threads. The Threads page
+  lists threads you started, replied to or were mentioned in; one is new when
+  someone else replied after you last opened it.
+- **Send later and reminders** run on a 20-second timer while Atrium is open;
+  anything that came due while it was closed goes out (or rings) at the next
+  launch. Files in a scheduled message are saved when you schedule it.
+- **Sending status:** a message is "Sending…" until the relay answers `ok` for
+  every envelope; while offline it says it goes when you're back and offers
+  Retry now (reconnects; the queue resends).
+- **Drag out** uses tauri-plugin-drag with the file's real path in the shared
+  folder or cache (`file_location`).
+- **Follow Focus:** there is no dependable public API to read macOS Focus or
+  Windows Do not disturb from an app, and both systems already hold back
+  notifications while they're on, so Atrium only says so in Settings.
+
 ## Not now
 
 No calls or huddles, no bots or third-party integrations (Forme apps on your computer may post through your own Atrium, as you; see docs/forme-pairing.md), no workflow builder, no AI summaries, no public or cross-company channels. (Custom emoji were on this list until Dec 16: Evan chose full emoji plus up to 50 team emoji that only the owner and admins add.)

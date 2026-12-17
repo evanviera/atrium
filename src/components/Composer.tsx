@@ -8,6 +8,8 @@ import { useContext } from "react";
 import { Emoji, EmojiContext } from "./Emoji.js";
 import { EmojiPicker } from "./EmojiPicker.js";
 import { loadDraft, saveDraft } from "../lib/prefs.js";
+import { SendLaterMenu } from "./SendLater.js";
+import { wrapSelection } from "../lib/textEdit.js";
 
 interface Props {
   people: Profile[];
@@ -24,10 +26,16 @@ interface Props {
   saveLabel?: string;
   /** Keep unsent text under this key (prefs.draftKey), across switching rooms and restarts. */
   draft?: string;
+  /** Send at a later time instead (the ⏱ button). */
+  onSendLater?(text: string, files: File[], at: number): Promise<void>;
+  /** Files dropped somewhere else in the room, to attach here. */
+  dropped?: { files: File[]; n: number } | null;
 }
 
+const MARKS: Record<string, string> = { b: "**", i: "_", e: "`" };
+
 /** Enter sends, Shift+Enter adds a line, @ suggests people, Esc cancels an edit. */
-export function Composer({ people, placeholder, onSend, onCancel, onEditLast, initial = "", autoFocus, compact, saveLabel, images: allowImages, draft }: Props) {
+export function Composer({ people, placeholder, onSend, onCancel, onEditLast, initial = "", autoFocus, compact, saveLabel, images: allowImages, draft, onSendLater, dropped }: Props) {
   const [text, setTextState] = useState(() => initial || (draft ? loadDraft(draft) : ""));
   const setText = (t: string) => {
     setTextState(t);
@@ -50,6 +58,12 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
     setFiles((cur) => [...cur, ...ok.map((file) => ({ file, url: extOf(file) ? URL.createObjectURL(file) : null, key: `${file.name}:${file.size}:${Math.random()}` }))].slice(0, MAX_IMAGES));
     ref.current?.focus();
   };
+
+  useEffect(() => {
+    if (dropped?.files.length) addFiles(dropped.files);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dropped?.n]);
+  const [laterOpen, setLaterOpen] = useState(false);
 
   const removeFile = (i: number) =>
     setFiles((cur) => {
@@ -111,7 +125,7 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
   };
   const complete = (sg: Suggestion) => insertAtCaret(text.slice(0, caret).replace(sg.pattern, sg.insert));
 
-  const submit = async () => {
+  const submit = async (at?: number) => {
     const t = text.trim();
     if (!t && files.length === 0) return;
     const sending = files;
@@ -119,7 +133,8 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
     setCaret(0);
     setFiles([]);
     try {
-      await onSend(t, sending.map((f) => f.file));
+      if (at && onSendLater) await onSendLater(t, sending.map((f) => f.file), at);
+      else await onSend(t, sending.map((f) => f.file));
       sending.forEach((f) => f.url && URL.revokeObjectURL(f.url));
     } catch (e) {
       setText(t);
@@ -129,6 +144,16 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
   };
 
   const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    const mark = (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey ? MARKS[e.key.toLowerCase()] : undefined;
+    if (mark) {
+      e.preventDefault();
+      const el = e.currentTarget;
+      const w = wrapSelection(text, el.selectionStart, el.selectionEnd, mark);
+      setText(w.text);
+      setCaret(w.end);
+      requestAnimationFrame(() => el.setSelectionRange(w.start, w.end));
+      return;
+    }
     if (matches.length > 0) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
@@ -210,6 +235,20 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
             }}
           />
         </>
+      )}
+      {onSendLater && !saveLabel && (
+        <button className="icon-btn later-btn" onClick={() => setLaterOpen((v) => !v)} aria-label="Send later" title="Send later" disabled={!text.trim() && files.length === 0}>
+          ◷
+        </button>
+      )}
+      {laterOpen && (
+        <SendLaterMenu
+          onPick={(at) => {
+            setLaterOpen(false);
+            void submit(at);
+          }}
+          onClose={() => setLaterOpen(false)}
+        />
       )}
       {!saveLabel && (
         <button className="icon-btn emoji-btn" onClick={() => setEmojiOpen((v) => !v)} aria-label="Emoji" title="Emoji">

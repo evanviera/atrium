@@ -175,6 +175,14 @@ async fn load_file(app: AppHandle, workspace: String, folder: Option<String>, pa
     .await?
 }
 
+/// Where a posted file is on this computer (for dragging it out to another
+/// app), or nothing if it isn't here yet.
+#[tauri::command]
+fn file_location(state: State<AppState>, workspace: String, folder: Option<String>, path: String) -> Result<Option<String>, String> {
+    let cache = store::cache_dir(&state.data_dir, &workspace)?;
+    Ok(layout::read_target(&cache, folder.as_deref().map(std::path::Path::new), &path, None)?.map(|p| p.to_string_lossy().into_owned()))
+}
+
 /// Move this computer's history from an older folder layout into atrium-data/.
 #[tauri::command]
 async fn migrate_folder(app: AppHandle, folder: String) -> Result<usize, String> {
@@ -296,6 +304,7 @@ pub fn run() {
     }
     builder
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_drag::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
@@ -343,6 +352,7 @@ pub fn run() {
             reveal_folder,
             open_file,
             migrate_folder,
+            file_location,
             open_link,
             pairing_card,
             write_pairing_card,

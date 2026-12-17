@@ -17,7 +17,7 @@ import { deviceId, isDm, WORKSPACE_ROOM } from "./events.js";
 // each computer moves its own files into atrium-data/ when it updates, and
 // both places are read meanwhile. DMs never go in the shared folder.
 
-export const FORMAT_VERSION = 4;
+export const FORMAT_VERSION = 5;
 
 export interface FolderManifest {
   format: number;
@@ -117,7 +117,7 @@ Kinds:
 | \`react\` | \`content\` is one emoji, or \`:name:\` for a team emoji | \`["e", id]\`, \`["off","1"]\` when taken back |
 | \`now\` | the channel's "now" line: what the team is working on | |
 | \`channel\` | created or changed a channel (room \`workspace\`); \`content\` is its purpose | \`["c", id]\`, \`["name", name]\`, \`["archived","1"]\` |
-| \`profile\` | a person's display name (room \`workspace\`) | \`["pic", data URL]\` their picture (\`""\` removes it; no tag keeps the last one), \`["acct", attestation JSON]\` when signed in: the account service's signature that this key belongs to an email; \`["limn", vault id, member id]\` per Limn workspace where this person is that member |
+| \`profile\` | a person's display name (room \`workspace\`) | \`["pic", data URL]\` their picture (\`""\` removes it; no tag keeps the last one), \`["acct", attestation JSON]\` when signed in: the account service's signature that this key belongs to an email; \`["limn", vault id, member id]\` per Limn workspace where this person is that member; \`["status", text, until]\` a short status note (\`until\` is a Unix time in ms when it ends, \`"0"\` for no end; empty text clears it; no tag keeps the last one); \`["tz", IANA zone]\` their computer's time zone, e.g. \`Europe/Berlin\` (no tag keeps the last one) |
 | \`link\` | links another computer to a person (room \`workspace\`) | \`["as", person]\` from the new computer, \`["add", device]\` from one already linked |
 | \`member\` | who runs the workspace and who has left it (room \`workspace\`) | \`["admin", person, "1"/"0"]\` (owner only), \`["remove", person]\`, \`["restore", person]\` (admins), \`["unlink", device]\`, \`["invite", email]\`, \`["uninvite", email]\` (admins) |
 | \`emoji\` | a team emoji (room \`workspace\`; owner and admins only, at most 50) | \`["name", name]\`, \`["pic", data URL]\`, \`["off","1"]\` removes it |
@@ -154,5 +154,6 @@ A person's Limn identity is the latest \`["limn", vault, member]\` profile tag
 for that vault and member.
 
 Names: the latest \`profile\` event from any of a person's computers.
+Status notes past their \`until\` time are over; show nothing.
 The latest \`edit\` wins; a \`delete\` hides the message and its edits.
 `;

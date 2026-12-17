@@ -14,9 +14,14 @@ export interface Prefs {
   quietHours: { on: boolean; from: string; to: string };
   /** No notifications until this time (ms), from Snooze. */
   snoozeUntil: number;
+  /** Threads open under their message instead of in the panel beside the room. */
+  threadsInline: boolean;
+  density: "comfortable" | "compact";
+  /** The first time Atrium opens each day, start on Catch up if anything happened. */
+  morningCatchUp: boolean;
 }
 
-const DEFAULTS: Prefs = { theme: "dark", quiet: false, notify: "mentions", limnFolders: [], quietHours: { on: false, from: "19:00", to: "08:00" }, snoozeUntil: 0 };
+const DEFAULTS: Prefs = { theme: "dark", quiet: false, notify: "mentions", limnFolders: [], quietHours: { on: false, from: "19:00", to: "08:00" }, snoozeUntil: 0, threadsInline: false, density: "comfortable", morningCatchUp: true };
 
 function minutes(hhmm: string): number {
   const [h, m] = hhmm.split(":").map(Number);
@@ -51,6 +56,7 @@ export function applyPrefs(p: Prefs) {
   root.dataset.theme = p.theme;
   if (p.quiet) root.dataset.quiet = "";
   else delete root.dataset.quiet;
+  root.dataset.density = p.density;
 }
 
 /** When you last read each room: room -> time of the newest message you saw. */
