@@ -1,6 +1,6 @@
 [package]
 name = "atrium"
-version = "0.4.0"
+version = "0.5.0"
 description = "A calm place for a team to talk"
 authors = ["Atrium"]
 edition = "2021"
