@@ -9,13 +9,22 @@
 // https://forme.md/open/locus/board/<id>?folder=<path inside the board>
 // (locus://board/<id>?folder=… also works). The preview comes from Locus's
 // pairing card and the board's own shared previews (src-tauri/src/locus.rs).
+//
+// Cerno: "Copy link to this frame" gives cerno://open/<project>/<version>?frame=<n>
+// (0-based, shown +1); Atrium's own posts use https://forme.md/open/cerno/....
+// The preview is the version's name and poster frame from the review folder
+// (src-tauri/src/cerno.rs).
 
 export interface FormeLink {
-  app: "limn" | "locus";
-  kind: "card" | "board";
+  app: "limn" | "locus" | "cerno";
+  kind: "card" | "board" | "review";
+  /** The card, the board, or (Cerno) the version. */
   id: string;
   /** Locus: the folder inside the board ("" for the whole board). */
   folder: string;
+  /** Cerno: the review project, and the frame if the link names one (0-based). */
+  project?: string;
+  frame?: number;
   /** The link as written in the message. */
   url: string;
   /** What opens it in the app. */
@@ -23,7 +32,7 @@ export interface FormeLink {
 }
 
 const LINKS =
-  /(?:limn:\/\/card\/|https:\/\/limn\.forme\.md\/open\/card\/)([A-Za-z0-9_%-]{1,120})|(?:locus:\/\/board\/|https:\/\/forme\.md\/open\/locus\/board\/)([A-Za-z0-9_-]{8,80})(?:\?folder=([^\s<>()&#]*[^\s<>()&#.,!?;:'"]))?/g;
+  /(?:limn:\/\/card\/|https:\/\/limn\.forme\.md\/open\/card\/)([A-Za-z0-9_%-]{1,120})|(?:locus:\/\/board\/|https:\/\/forme\.md\/open\/locus\/board\/)([A-Za-z0-9_-]{8,80})(?:\?folder=([^\s<>()&#]*[^\s<>()&#.,!?;:'"]))?|(?:cerno:\/\/open\/|https:\/\/forme\.md\/open\/cerno\/)(project_[0-9a-f]{16})\/([0-9a-f]{16})(?![0-9A-Za-z_-])(?:\?frame=(\d{1,9}))?/g;
 
 function decode(s: string): string | null {
   try {
@@ -55,12 +64,15 @@ export function findFormeLinks(text: string): FormeLink[] {
       const id = decode(m[1]);
       if (!id || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) continue;
       link = { app: "limn", kind: "card", id, folder: "", url: m[0], open: `limn://card/${id}` };
+    } else if (m[4] !== undefined) {
+      const frame = m[6] === undefined ? undefined : Number(m[6]);
+      link = { app: "cerno", kind: "review", id: m[5], folder: "", project: m[4], frame, url: m[0], open: `cerno://open/${m[4]}/${m[5]}${frame === undefined ? "" : `?frame=${frame}`}` };
     } else {
       const folder = cleanFolder(m[3]);
       if (folder === null) continue;
       link = { app: "locus", kind: "board", id: m[2], folder, url: m[0], open: locusOpen(m[2], folder) };
     }
-    if (out.some((l) => l.app === link.app && l.id === link.id && l.folder === link.folder)) continue;
+    if (out.some((l) => l.app === link.app && l.id === link.id && l.folder === link.folder && l.frame === link.frame)) continue;
     out.push(link);
     if (out.length >= 3) break;
   }

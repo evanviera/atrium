@@ -1,4 +1,5 @@
 import type { AppConfig } from "./types";
+import type { ReviewItem } from "./lib/cerno";
 import type { LocusBoard } from "./lib/formeLinks";
 import { mockBackend } from "./lib/mockBackend.js";
 
@@ -46,6 +47,8 @@ export interface Backend {
   pairingCard(app: string): Promise<string | null>;
   /** A Locus board link's preview, if Locus has that board on this computer. */
   locusBoard(id: string, folder: string): Promise<LocusBoard | null>;
+  /** A version named by a Cerno link, if Cerno has that review folder on this computer. */
+  cernoItem(project: string, media: string): Promise<ReviewItem | null>;
   /** Write Atrium's own card. */
   writePairingCard(text: string): Promise<void>;
   /** Notes other Forme apps left for Atrium, oldest first. */
@@ -99,6 +102,7 @@ async function tauriBackend(): Promise<Backend> {
     migrateFolder: (folder) => invoke("migrate_folder", { folder }),
     pairingCard: (app) => invoke("pairing_card", { app }),
     locusBoard: (id, folder) => invoke("locus_board", { id, folder }),
+    cernoItem: (project, media) => invoke("cerno_item", { project, media }),
     writePairingCard: (text) => invoke("write_pairing_card", { text }),
     pairingNotes: async () => (await invoke<{ path: string; text: string }[]>("pairing_notes")).map((f) => ({ name: f.path, text: f.text })),
     pairingNoteDone: (name) => invoke("pairing_note_done", { name }),

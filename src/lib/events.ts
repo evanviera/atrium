@@ -85,6 +85,15 @@ export function tag(e: Pick<AtriumEvent, "tags">, name: string): string | undefi
   return e.tags.find((t) => t[0] === name)?.[1];
 }
 
+/** The Forme apps that hand Atrium updates to post as you (["via", "limn"]), and their names. */
+export const VIA = { limn: "Limn", cerno: "Cerno" } as const;
+export type Via = keyof typeof VIA;
+
+export function viaOf(e: Pick<AtriumEvent, "tags">): Via | undefined {
+  const v = tag(e, "via");
+  return v === "limn" || v === "cerno" ? v : undefined;
+}
+
 export function tagsOf(e: Pick<AtriumEvent, "tags">, name: string): string[] {
   return e.tags.filter((t) => t[0] === name).map((t) => t[1]);
 }

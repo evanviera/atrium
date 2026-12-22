@@ -201,6 +201,7 @@ button.room-purpose {
 
 .message-gutter {
   display: flex;
+  align-items: flex-start;
   justify-content: center;
   padding-top: 2px;
 }

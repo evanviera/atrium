@@ -1,5 +1,5 @@
-import type { AtriumEvent } from "./events";
-import { isDm, tag, tagsOf, WORKSPACE_ROOM } from "./events.js";
+import type { AtriumEvent, Via } from "./events";
+import { isDm, tag, tagsOf, viaOf, WORKSPACE_ROOM } from "./events.js";
 import type { ImageRef } from "./images";
 import { parseImageTags } from "./images.js";
 import type { FileRef } from "./files";
@@ -98,7 +98,7 @@ export interface Message {
   /** The message this one answers, if it's a reply. */
   replyTo?: string;
   /** Posted for you by another Forme app on your computer (["via", "limn"]). */
-  via?: "limn";
+  via?: Via;
 }
 
 export interface NowLine {
@@ -295,7 +295,7 @@ export function buildView(events: Iterable<AtriumEvent>, owner: string | null = 
         // A DM only counts if its author is one of the room's two people.
         if (isDm(e.room) && !e.room.split(":").slice(1).includes(who(e))) break;
         const replyTo = tag(e, "reply");
-        const m: Message = { id: e.id, room: e.room, author: who(e), at: e.at, text: e.content, edited: false, deleted: false, mentions: tagsOf(e, "p"), images: parseImageTags(e.tags), files: parseFileTags(e.tags), markup: parseMarkupTags(e.tags), reactions: [], replies: [], replyTo, via: tag(e, "via") === "limn" ? "limn" : undefined };
+        const m: Message = { id: e.id, room: e.room, author: who(e), at: e.at, text: e.content, edited: false, deleted: false, mentions: tagsOf(e, "p"), images: parseImageTags(e.tags), files: parseFileTags(e.tags), markup: parseMarkupTags(e.tags), reactions: [], replies: [], replyTo, via: viaOf(e) };
         messages.set(e.id, m);
         order.push(m);
         break;

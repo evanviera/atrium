@@ -17,7 +17,7 @@ import { deviceId, isDm, WORKSPACE_ROOM } from "./events.js";
 // each computer moves its own files into atrium-data/ when it updates, and
 // both places are read meanwhile. DMs never go in the shared folder.
 
-export const FORMAT_VERSION = 5;
+export const FORMAT_VERSION = 6;
 
 export interface FolderManifest {
   format: number;
@@ -152,6 +152,12 @@ on the author's computer handed to Atrium, which wrote and signed it as them.
 Its text ends with the card's link (\`https://limn.forme.md/open/card/<id>\`).
 A person's Limn identity is the latest \`["limn", vault, member]\` profile tag
 for that vault and member.
+
+Cerno updates: a message with \`["via", "cerno"]\` was handed to Atrium the same
+way by Cerno, the review app: a frame shared, a version approved, a client link
+made, or client notes that came in. Its text ends with the version's link
+(\`https://forme.md/open/cerno/<project>/<version>?frame=<n>\`, n counts from 0)
+or the client link itself.
 
 Names: the latest \`profile\` event from any of a person's computers.
 Status notes past their \`until\` time are over; show nothing.

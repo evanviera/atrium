@@ -2,7 +2,8 @@ import { useState } from "react";
 import type { Message, Profile, WorkspaceView } from "../lib/state";
 import { displayName, liveStatus, REACTIONS } from "../lib/state.js";
 import { RichText } from "../lib/richText.js";
-import { noticeText } from "../lib/pairing.js";
+import { viaText } from "../lib/cerno.js";
+import { VIA } from "../lib/events.js";
 import { ago, clock } from "../lib/time.js";
 import { Avatar } from "./Avatar.js";
 import { PersonButton } from "./PersonCard.js";
@@ -62,9 +63,9 @@ interface Props {
 
 export function MessageItem(props: Props) {
   const { m, view, me, people, editing, threadOpen, onToggleThread, onReply, onEdit, onSaveEdit, onDelete, onReact, imageUrl } = props;
-  // An update Limn posted for someone always shows who, never folded into their last message.
+  // An update another Forme app posted for someone always shows who, never folded into their last message.
   const grouped = props.grouped && !m.via;
-  const text = m.via === "limn" ? noticeText(m.text) : m.text;
+  const text = viaText(m.via, m.text);
   const [picker, setPicker] = useState<false | "quick" | "all">(false);
   const [localConfirm, setLocalConfirm] = useState(false);
   // The room can ask for the confirm too (Delete in the right-click menu).
@@ -118,7 +119,7 @@ export function MessageItem(props: Props) {
               {name}
             </PersonButton>
             {status && <span className="message-status" title={status}>{status}</span>}
-            {m.via === "limn" && <span className="message-via">via Limn</span>}
+            {m.via && <span className="message-via">via {VIA[m.via]}</span>}
             <time dateTime={new Date(m.at).toISOString()}>{clock(m.at)}</time>
           </div>
         )}

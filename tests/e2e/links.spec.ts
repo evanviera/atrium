@@ -128,3 +128,38 @@ test("a Locus board link shows the board when this computer has it", async ({ br
   const opened = await bo.evaluate(() => JSON.parse(localStorage.getItem("atrium-mock:opened") ?? "[]"));
   expect(opened).toEqual(["locus://board/board_0123456789abcdef?folder=Mood%20board"]);
 });
+
+test("Cerno's updates post as you, and its links show the frame", async ({ browser }) => {
+  const ann = await person(browser);
+  await startWorkspace(ann, "Ann");
+  const bo = await person(browser);
+  await join(bo, await copyFromSettings(ann, "Copy link"), "Bo");
+
+  // "Post to Atrium" in Ann's Cerno left a note; the review folder is on her computer.
+  await ann.waitForFunction(() => localStorage.getItem("atrium-mock:forme:apps/atrium.json")?.includes('"general"'));
+  await ann.evaluate(() => {
+    const workspace = JSON.parse(localStorage.getItem("atrium-mock:forme:apps/atrium.json") ?? "{}").workspaces[0].id;
+    const project = "project_3f9c0a7e12b45d68";
+    const media = "0123456789abcdef";
+    const poster = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='27'%3E%3Crect width='48' height='27' fill='%23567'/%3E%3C/svg%3E";
+    localStorage.setItem("atrium-mock:forme:apps/cerno.json", JSON.stringify({ app: "cerno", format: 1, projects: [{ id: project, name: "Lamplight shots", path: "/Drive/Lamplight shots" }] }));
+    localStorage.setItem(`atrium-mock:cerno:${project}/${media}`, JSON.stringify({ project: "Lamplight shots", name: "sh010_anim_v003", frames: 120, poster }));
+    localStorage.setItem("atrium-mock:forme:note:1-c.json", JSON.stringify({ format: 1, from: "cerno", project, workspace, channel: "general", event: "link", media, frame: 112, by: { name: "Ann" }, at: Date.now() }));
+    localStorage.setItem("atrium-mock:forme:notes", JSON.stringify(["1-c.json"]));
+  });
+
+  const posted = bo.getByTestId("message").filter({ hasText: "sh010_anim_v003" });
+  await expect(posted).toContainText("shared frame 113 of sh010_anim_v003", { timeout: 15_000 });
+  await expect(posted).toContainText("via Cerno");
+  await expect(posted.locator(".message-author")).toHaveText("Ann");
+  // Bo hasn't got the folder: the frame and the button, no name or picture.
+  await expect(posted.getByTestId("cerno-preview")).toContainText("A review in Cerno");
+  const mine = ann.getByTestId("cerno-preview");
+  await expect(mine).toContainText("sh010_anim_v003");
+  await expect(mine).toContainText("Frame 113 · Lamplight shots");
+  await expect(mine.locator("img")).toBeVisible();
+  if (process.env.SHOTS) await ann.screenshot({ path: `${process.env.SHOTS}/cerno-update.png` });
+  await mine.getByRole("button", { name: "Open in Cerno" }).click();
+  expect(await ann.evaluate(() => JSON.parse(localStorage.getItem("atrium-mock:opened") ?? "[]"))).toEqual(["cerno://open/project_3f9c0a7e12b45d68/0123456789abcdef?frame=112"]);
+  expect(await ann.evaluate(() => localStorage.getItem("atrium-mock:forme:notes"))).toBe("[]");
+});

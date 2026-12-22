@@ -34,6 +34,16 @@
   background: var(--ui-surface-2);
 }
 
+/* A review's poster frame, as tall as the text beside it. */
+.forme-link-poster {
+  flex: none;
+  width: calc(var(--ui-size-avatar-small) * 3);
+  height: calc(var(--ui-size-avatar-small) * 2);
+  object-fit: cover;
+  background: var(--ui-surface-2);
+  border-radius: var(--ui-radius-sm);
+}
+
 .forme-link-body {
   display: grid;
   flex: 1;

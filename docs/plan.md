@@ -105,6 +105,13 @@ removing members, Snapback markup and Forme link previews. How each works:
   holds and up to four of the small shared previews Locus already keeps in
   `.locus/thumbs/`. Atrium never opens the images themselves, so nothing
   online-only gets downloaded. Code: `src-tauri/src/locus.rs`.
+- **Cerno** (0.6): "Post this frame to Atrium" gives
+  `https://forme.md/open/cerno/<project>/<version>?frame=<n>` (or
+  `cerno://open/…`). If Cerno on this computer lists that review folder in its
+  pairing card (and the folder's `cerno-data/project.json` agrees), the
+  preview shows the version's name, the frame and Cerno's small poster.
+  Atrium reads that version's `meta.json` and `poster.jpg`, never the movie.
+  Code: `src-tauri/src/cerno.rs`, `src/lib/cerno.ts`.
 
 ### Sign-in (email code, Evan's choice, Dec 15)
 

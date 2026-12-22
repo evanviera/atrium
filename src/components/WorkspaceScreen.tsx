@@ -180,6 +180,7 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
         return null;
       },
       loadBoard: (id, folder) => backend.locusBoard(id, folder),
+      loadReview: (project, media) => backend.cernoItem(project, media),
       openLink: (url) => void backend.openLink(url)
     }),
     [backend, limnFolders]
