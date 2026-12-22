@@ -1,5 +1,6 @@
 import type { Backend } from "../ipc";
 import type { AppConfig } from "../types";
+import type { ReviewItem } from "./cerno";
 import type { LocusBoard } from "./formeLinks";
 import { newSecret } from "./events.js";
 import { isHistoryFile } from "./folder.js";
@@ -124,6 +125,11 @@ export function mockBackend(): Backend {
     async locusBoard(id, folder) {
       const text = get(`locus:${id}${folder ? `/${folder}` : ""}`);
       return text ? (JSON.parse(text) as LocusBoard) : null;
+    },
+    // Cerno review previews: the e2e tests write "cerno:<project>/<media>".
+    async cernoItem(project, media) {
+      const text = get(`cerno:${project}/${media}`);
+      return text ? (JSON.parse(text) as ReviewItem) : null;
     },
     async writePairingCard(text) {
       set("forme:apps/atrium.json", text);

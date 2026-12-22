@@ -1,5 +1,5 @@
 import type { AtriumEvent } from "./events";
-import { isDm, WORKSPACE_ROOM } from "./events.js";
+import { isDm, VIA, WORKSPACE_ROOM } from "./events.js";
 import type { Message, WorkspaceView } from "./state";
 import { displayName, personOf } from "./state.js";
 import { localDay } from "./layout.js";
@@ -62,7 +62,7 @@ function body(text: string): string {
 
 function entry(view: WorkspaceView, m: Message, quote: boolean, day: string): string[] {
   const when = localDay(m.at) === day ? time(m.at) : `${localDay(m.at)} ${time(m.at)}`;
-  const head = `**${displayName(view, m.author)}** · ${when}${m.edited ? " (edited)" : ""}${m.via === "limn" ? " · from Limn" : ""}`;
+  const head = `**${displayName(view, m.author)}** · ${when}${m.edited ? " (edited)" : ""}${m.via ? ` · from ${VIA[m.via]}` : ""}`;
   const lines = [head];
   if (m.text.trim()) lines.push(...body(m.text).split("\n"));
   for (const img of m.images) lines.push(`*Picture: …${img.hash.slice(0, 12)}.${img.ext} (in Images)*`);

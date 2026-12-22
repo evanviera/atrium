@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Backend } from "../ipc";
 import type { WorkspaceConfig } from "../types";
 import type { AtriumEvent, Draft } from "../lib/events";
-import { isDm, tag, tagsOf } from "../lib/events.js";
-import { noticeText } from "../lib/pairing.js";
+import { isDm, tag, tagsOf, viaOf } from "../lib/events.js";
+import { viaText } from "../lib/cerno.js";
 import type { RelayStatus } from "../lib/session";
 import { Session } from "../lib/session.js";
 import type { WorkspaceView } from "../lib/state";
@@ -158,8 +158,9 @@ export function useWorkspace(
     if (document.hasFocus() && activeRef.current === e.room) return;
     const who = displayName(s.view, personOf(s.view, e.pubkey));
     const where = isDm(e.room) ? who : `${who} in #${s.view.channels.find((c) => c.id === e.room)?.name ?? e.room}`;
-    // A Limn update reads as a sentence: "assigned Homepage hero to Maya".
-    const body = tag(e, "via") === "limn" ? noticeText(e.content).replace(/\*\*/g, "") : e.content;
+    // An update reads as a sentence: "assigned Homepage hero to Maya".
+    const via = viaOf(e);
+    const body = via ? viaText(via, e.content).replace(/\*\*/g, "") : e.content;
     void backend.notify(where, body.slice(0, 200));
   }
 

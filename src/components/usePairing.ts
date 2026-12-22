@@ -4,10 +4,12 @@ import type { WorkspaceConfig } from "../types";
 import type { WorkspaceState } from "./useWorkspace";
 import { WORKSPACE_ROOM } from "../lib/events.js";
 import { parseLimnCard } from "../lib/formeLinks.js";
+import type { CernoNote } from "../lib/cerno";
 import type { LimnVault } from "../lib/pairing";
+import { cernoNotice, decideCernoNote, parseCernoApp, parseCernoNote } from "../lib/cerno.js";
 import { atriumCardText, decideNote, limnNotice, parseLimnApp, parseNote } from "../lib/pairing.js";
 
-/** How often to look for Limn's card and new notes. */
+/** How often to look for the other apps' cards and new notes. */
 const EVERY_MS = 3000;
 
 /**
@@ -15,7 +17,7 @@ const EVERY_MS = 3000;
  * - keeps Atrium's card up to date, so Limn's Settings can list channels;
  * - reads Limn's card: where its vaults are (for card previews) and who you
  *   are in each linked vault, which it tells the team once (a profile tag);
- * - posts the notes Limn leaves, as you.
+ * - posts the notes Limn and Cerno leave, as you (src/lib/cerno.ts).
  * Returns the Limn vault folders on this computer.
  */
 export function usePairing(backend: Backend, ws: WorkspaceState, config: WorkspaceConfig, workspaces: WorkspaceConfig[]): string[] {
@@ -82,19 +84,43 @@ export function usePairing(backend: Backend, ws: WorkspaceState, config: Workspa
       const known = listRef.current.filter((x) => x.key).map((x) => x.id);
       for (const { name, text } of notes) {
         if (handled.current.has(name)) continue;
+        const review = parseCernoNote(text);
+        if (review) {
+          if (await postReview(w, review, known)) await done(name);
+          continue;
+        }
         const note = parseNote(text);
         const decision = note ? decideNote(note, found, config.id, known, w.view, Date.now()) : ({ act: "drop", why: "unreadable" } as const);
         if (decision.act === "wait") continue;
-        if (decision.act === "drop") console.warn("Forme pairing: dropped a Limn note:", decision.why);
+        if (decision.act === "drop") console.warn("Forme pairing: dropped a note:", decision.why);
         if (decision.act === "post" && note) {
           // Atrium writes the text from the card file itself, never from the note's words alone.
           const card = parseLimnCard((await backend.readText(decision.vault.path, `cards/${note.card}.md`)) ?? "");
           if (card) await w.publish(limnNotice(note, card.title, w.view));
           else console.warn("Forme pairing: dropped a Limn note, its card file isn't readable", note.card);
         }
-        handled.current.add(name);
-        await backend.pairingNoteDone(name);
+        await done(name);
       }
+    };
+
+    const done = async (name: string) => {
+      handled.current.add(name);
+      await backend.pairingNoteDone(name);
+    };
+
+    /** Post a Cerno note; false if it should wait for its workspace. */
+    const postReview = async (w: WorkspaceState, note: CernoNote, known: string[]) => {
+      const decision = decideCernoNote(note, parseCernoApp(await backend.pairingCard("cerno")), config.id, known, w.view, Date.now());
+      if (decision.act === "wait") return false;
+      if (decision.act === "drop") {
+        console.warn("Forme pairing: dropped a Cerno note:", decision.why);
+        return true;
+      }
+      // The version's name comes from the review folder, never from the note.
+      const item = note.media ? await backend.cernoItem(note.project, note.media) : null;
+      if (item || note.event === "share") await w.publish(cernoNotice(note, item));
+      else console.warn("Forme pairing: dropped a Cerno note, its version isn't readable", note.media);
+      return true;
     };
 
     void tick();

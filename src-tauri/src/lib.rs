@@ -3,6 +3,7 @@
 //! cache, and reads and appends the workspace's shared-folder files.
 
 mod layout;
+mod cerno;
 mod locus;
 mod menu;
 mod pairing;
@@ -225,7 +226,7 @@ pub fn is_openable_link(url: &str) -> bool {
     let lower = url.to_ascii_lowercase();
     url.len() <= 2048
         && !url.chars().any(|c| c.is_control() || c.is_whitespace())
-        && ["https://", "http://", "mailto:", "limn://", "locus://", "atrium://"].iter().any(|p| lower.starts_with(p))
+        && ["https://", "http://", "mailto:", "limn://", "locus://", "cerno://", "atrium://"].iter().any(|p| lower.starts_with(p))
 }
 
 #[tauri::command]
@@ -260,6 +261,12 @@ fn pairing_note_done(state: State<AppState>, name: String) -> Result<(), String>
 #[tauri::command]
 fn locus_board(state: State<AppState>, id: String, folder: Option<String>) -> Option<locus::BoardPreview> {
     locus::preview(&state.pairing_dir, &id, folder.as_deref().unwrap_or(""))
+}
+
+/// A version named by a Cerno link, if Cerno has that review folder on this computer.
+#[tauri::command]
+fn cerno_item(state: State<AppState>, project: String, media: String) -> Option<cerno::ReviewItem> {
+    cerno::item(&state.pairing_dir, &project, &media)
 }
 
 /// An `atrium://message/...` link from outside: bring the window up and tell it.
@@ -359,6 +366,7 @@ pub fn run() {
             pairing_notes,
             pairing_note_done,
             locus_board,
+            cerno_item,
             take_link,
             restart_app
         ])

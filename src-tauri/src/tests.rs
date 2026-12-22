@@ -120,6 +120,7 @@ fn percent_decoding() {
 fn only_web_mail_and_forme_links_open() {
     assert!(crate::is_openable_link("https://limn.forme.md/open/card/card_abc"));
     assert!(crate::is_openable_link("limn://card/card_abc"));
+    assert!(crate::is_openable_link("cerno://open/project_3f9c0a7e12b45d68/3f9c0a7e12b45d68?frame=112"));
     assert!(crate::is_openable_link("mailto:a@b.co"));
     assert!(!crate::is_openable_link("file:///etc/passwd"));
     assert!(!crate::is_openable_link("/Applications/Calculator.app"));
@@ -149,6 +150,36 @@ fn pairing_cards_and_notes() {
     pairing::note_done(dir.path(), "atrium", "1-a.json").unwrap();
     assert!(pairing::note_done(dir.path(), "atrium", "../x.json").is_err());
     assert_eq!(pairing::read_notes(dir.path(), "atrium").len(), 1);
+}
+
+#[test]
+fn cerno_review_previews() {
+    use crate::cerno;
+    let pair = tempfile::tempdir().unwrap();
+    let drive = tempfile::tempdir().unwrap();
+    let root = drive.path().join("Lamplight shots");
+    let (project, media) = ("project_3f9c0a7e12b45d68", "0123456789abcdef");
+    assert_eq!(cerno::item(pair.path(), project, media), None);
+    let dir = root.join("cerno-data/media").join(media);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(root.join("cerno-data/project.json"), format!("{{\"id\":\"{project}\"}}")).unwrap();
+    let meta = serde_json::json!({"frames":120,"source":{"name":"sh010_anim_v003.mov","path":"sh010/sh010_anim_v003.mov"}});
+    std::fs::write(dir.join("meta.json"), meta.to_string()).unwrap();
+    std::fs::write(dir.join("poster.jpg"), b"jpeg").unwrap();
+    std::fs::create_dir_all(pair.path().join("apps")).unwrap();
+    let card = serde_json::json!({"app":"cerno","format":1,"projects":[{"id":project,"name":"Lamplight shots","path":root}]});
+    std::fs::write(pair.path().join("apps/cerno.json"), card.to_string()).unwrap();
+
+    let item = cerno::item(pair.path(), project, media).unwrap();
+    assert_eq!((item.project.as_str(), item.name.as_str(), item.frames), ("Lamplight shots", "sh010_anim_v003", 120));
+    assert_eq!(item.poster.as_deref(), Some("data:image/jpeg;base64,anBlZw=="));
+    // Only ids: never a path.
+    assert_eq!(cerno::item(pair.path(), project, "../../../secret00"), None);
+    assert_eq!(cerno::item(pair.path(), "project_../0a7e12b45d68", media), None);
+    assert_eq!(cerno::item(pair.path(), project, "ffffffffffffffff"), None);
+    // The card points at a folder that's another project now.
+    std::fs::write(root.join("cerno-data/project.json"), "{\"id\":\"project_0000000000000000\"}").unwrap();
+    assert_eq!(cerno::item(pair.path(), project, media), None);
 }
 
 #[test]

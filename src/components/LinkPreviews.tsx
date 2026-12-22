@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
+import type { ReviewItem } from "../lib/cerno";
 import type { FormeLink, LimnCard, LocusBoard } from "../lib/formeLinks";
 import { findFormeLinks } from "../lib/formeLinks.js";
 
-// Small previews for links to other Forme apps: Limn cards and Locus boards.
-// Live when this computer has the Limn folder or the Locus board: re-read
+// Small previews for links to other Forme apps: Limn cards, Locus boards and
+// Cerno reviews. Live when this computer has the folder it's about: re-read
 // every so often and when Atrium comes to the front.
 
 export interface FormeLinkTools {
@@ -11,6 +12,8 @@ export interface FormeLinkTools {
   loadCard(id: string): Promise<LimnCard | null>;
   /** The board (or a folder in it), if Locus has it on this computer. */
   loadBoard(id: string, folder: string): Promise<LocusBoard | null>;
+  /** The version, if Cerno has its review folder on this computer. */
+  loadReview(project: string, media: string): Promise<ReviewItem | null>;
   openLink(url: string): void;
 }
 
@@ -87,14 +90,35 @@ function LocusPreview({ link, tools }: { link: FormeLink; tools: FormeLinkTools 
   );
 }
 
+function CernoPreview({ link, tools }: { link: FormeLink; tools: FormeLinkTools }) {
+  const item = useLive(() => tools.loadReview(link.project!, link.id), [link.project, link.id, tools]);
+  const frame = link.frame !== undefined && item?.frames !== 1 ? `Frame ${(link.frame + 1).toLocaleString()}` : null;
+  const meta = [frame, item?.project].filter(Boolean).join(" · ");
+  return (
+    <div className="forme-link" data-testid="cerno-preview">
+      {item?.poster && <img className="forme-link-poster" src={item.poster} alt="" />}
+      <div className="forme-link-body">
+        <span className="forme-link-app">Cerno review</span>
+        <span className="forme-link-title">{item ? item.name : item === null ? "A review in Cerno" : "…"}</span>
+        {meta && <span className="forme-link-meta">{meta}</span>}
+      </div>
+      <button className="btn small" onClick={() => tools.openLink(link.open)}>
+        Open in Cerno
+      </button>
+    </div>
+  );
+}
+
 export function LinkPreviews({ text, tools }: { text: string; tools: FormeLinkTools }) {
   const links = findFormeLinks(text);
   if (links.length === 0) return null;
   return (
     <div className="forme-links">
-      {links.map((l) =>
-        l.app === "locus" ? <LocusPreview key={`locus:${l.id}/${l.folder}`} link={l} tools={tools} /> : <LimnPreview key={`limn:${l.id}`} link={l} tools={tools} />
-      )}
+      {links.map((l) => {
+        if (l.app === "locus") return <LocusPreview key={`locus:${l.id}/${l.folder}`} link={l} tools={tools} />;
+        if (l.app === "cerno") return <CernoPreview key={`cerno:${l.id}/${l.frame}`} link={l} tools={tools} />;
+        return <LimnPreview key={`limn:${l.id}`} link={l} tools={tools} />;
+      })}
     </div>
   );
 }

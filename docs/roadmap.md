@@ -49,7 +49,16 @@ Evan, Dec 17, said yes to 27 of the 30 items in the "QoL and UI/UX wish list" do
 - [x] Pictures and files: media tab, better viewer, drag out, play videos
 - [x] Polish: compact density, star and reorder channels, right-click menus, first run
 - [ ] Try on a real Mac: drag out, video playback, Focus with notifications
-- [ ] Release 0.5.0
+- [x] Release 0.5.0
+
+## Milestone 5: Cerno in Atrium (0.6)
+
+Evan, Dec 22: finish Cerno's roadmap, its Atrium part included.
+
+- [x] Post Cerno's updates as you: a frame, a client link, an approval, client notes (docs/forme-pairing.md)
+- [x] Preview Cerno links: the version's name, its poster, the frame, Open in Cerno
+- [x] forme.md page for Cerno links (forme-website)
+- [ ] Release 0.6.0 together with Cerno 0.4.0 and Limn 1.2.0
 
 ## Later
 

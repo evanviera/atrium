@@ -73,7 +73,7 @@ export function search(view: WorkspaceView, me: string, query: string | Query, l
     for (const h of q.has) {
       if (h === "image" && !m.images.length) return;
       if (h === "file" && !m.files.length) return;
-      if (h === "link" && !/(https?|limn|locus|atrium):\/\//.test(m.text)) return;
+      if (h === "link" && !/(https?|limn|locus|cerno|atrium):\/\//.test(m.text)) return;
     }
     const hay = `${m.text.toLowerCase()} ${author} ${m.files.map((f) => f.name.toLowerCase()).join(" ")}`;
     if (q.words.every((w) => hay.includes(w))) hits.push({ message: m, room });
