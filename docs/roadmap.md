@@ -58,7 +58,7 @@ Evan, Dec 22: finish Cerno's roadmap, its Atrium part included.
 - [x] Post Cerno's updates as you: a frame, a client link, an approval, client notes (docs/forme-pairing.md)
 - [x] Preview Cerno links: the version's name, its poster, the frame, Open in Cerno
 - [x] forme.md page for Cerno links (forme-website)
-- [ ] Release 0.6.0 together with Cerno 0.4.0 and Limn 1.2.0
+- [x] Release 0.6.0 together with Cerno 0.4.0 and Limn 1.2.0
 
 ## Later
 
