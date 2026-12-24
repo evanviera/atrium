@@ -1,11 +1,12 @@
 import type { WorkspaceState } from "./useWorkspace";
 import { liveStatus } from "../lib/state.js";
 import { ago, clockIn, differentClock, myTimeZone, untilText } from "../lib/time.js";
-import { Avatar } from "./Avatar.js";
+import { AvatarOnline } from "./Avatar.js";
+import { Icon } from "./Icon.js";
 import { PersonButton } from "./PersonCard.js";
 
 /** Everyone in the workspace: role, status, local time and when they were last around. */
-export function PeopleView({ ws, onMessage }: { ws: WorkspaceState; onMessage(person: string): void }) {
+export function PeopleView({ ws, onMessage, onInvite }: { ws: WorkspaceState; onMessage(person: string): void; onInvite(): void }) {
   const { view, me } = ws;
   const mine = myTimeZone();
   const people = [...view.profiles.values()].sort((a, b) => (a.pubkey === me ? -1 : b.pubkey === me ? 1 : a.name.localeCompare(b.name)));
@@ -19,15 +20,19 @@ export function PeopleView({ ws, onMessage }: { ws: WorkspaceState; onMessage(pe
             {people.length} {people.length === 1 ? "person" : "people"} in this workspace.
           </p>
         </div>
+        <button className="btn" onClick={onInvite}>
+          <Icon name="plus" />
+          Invite people
+        </button>
       </header>
-      <div className="messages people-list">
+      <div className="messages people-page">
         {people.map((p) => {
           const status = liveStatus(p);
           const seen = view.lastSeen.get(p.pubkey);
           return (
             <div className="people-row" key={p.pubkey}>
               <PersonButton person={p.pubkey} label={`${p.name}'s card`}>
-                <Avatar name={p.name} pubkey={p.pubkey} />
+                <AvatarOnline name={p.name} pubkey={p.pubkey} />
               </PersonButton>
               <span className="people-body">
                 <span className="people-name">
@@ -39,7 +44,7 @@ export function PeopleView({ ws, onMessage }: { ws: WorkspaceState; onMessage(pe
                   {[
                     status && `${status}${p.status?.until ? ` ${untilText(p.status.until)}` : ""}`,
                     p.tz && differentClock(p.tz, mine) ? `${clockIn(p.tz)} there` : null,
-                    p.pubkey !== me && seen ? `last around ${ago(seen)}` : null
+                    ws.online.has(p.pubkey) ? "Online" : p.pubkey !== me && seen ? `last around ${ago(seen)}` : null
                   ]
                     .filter(Boolean)
                     .join(" · ")}

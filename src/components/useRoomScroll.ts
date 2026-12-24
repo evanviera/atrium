@@ -62,11 +62,27 @@ export function useRoomScroll(ws: string, room: string, hasFocus: boolean) {
     return () => io.disconnect();
   });
 
-  // Stay at the bottom while you're at the bottom.
+  // Stay at the bottom while you're at the bottom: as messages arrive, as a
+  // link's card fills in, and as the message box or the window changes size.
   useLayoutEffect(() => {
     const el = listRef.current;
     if (el && stuck.current) el.scrollTop = el.scrollHeight;
   });
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const stay = () => {
+      if (stuck.current) el.scrollTop = el.scrollHeight;
+    };
+    const size = new ResizeObserver(stay);
+    size.observe(el);
+    const content = new MutationObserver(stay);
+    content.observe(el, { childList: true, subtree: true });
+    return () => {
+      size.disconnect();
+      content.disconnect();
+    };
+  }, []);
   useEffect(() => {
     const el = listRef.current;
     if (!el) return;

@@ -3,6 +3,8 @@ import { displayName } from "../lib/state.js";
 import type { ImageRef } from "../lib/images";
 import { filePath, sizeText } from "../lib/files.js";
 import { dayLabel } from "../lib/time.js";
+import { EmptyState } from "./EmptyState.js";
+import { Icon } from "./Icon.js";
 
 /** Every message in a room, replies included, oldest first. */
 export function allMessages(list: Message[]): Message[] {
@@ -21,16 +23,25 @@ interface Props {
   onOpenFile(path: string, reveal?: boolean): void;
   onGoTo(m: Message): void;
   onDragOut(path: string, preview?: string): void;
+  onBack(): void;
 }
 
 /** The room's pictures and files, newest first, each linked to its message. */
-export function MediaView({ view, messages, onOpenImage, onOpenFile, onGoTo, onDragOut }: Props) {
+export function MediaView({ view, messages, onOpenImage, onOpenFile, onGoTo, onDragOut, onBack }: Props) {
   const all = allMessages(messages).reverse();
   const pics = all.flatMap((m) => m.images.map((img) => ({ m, img })));
   const files = all.flatMap((m) => m.files.map((f) => ({ m, f })));
   return (
     <div className="messages media-view">
-      {pics.length === 0 && files.length === 0 && <p className="empty">Pictures and files posted here will show up here.</p>}
+      <button className="btn ghost small media-back" onClick={onBack}>
+        <Icon name="chevron-left" />
+        Back to messages
+      </button>
+      {pics.length === 0 && files.length === 0 && (
+        <EmptyState icon="image" title="No pictures or files yet">
+          Drop one in the conversation and it shows up here too.
+        </EmptyState>
+      )}
       {pics.length > 0 && (
         <>
           <h2 className="media-heading">Pictures</h2>

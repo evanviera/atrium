@@ -20,6 +20,18 @@ import { loadLevels, loadThreadMarks, saveLevels, saveThreadMarks } from "../lib
 import type { Later } from "./useLater";
 import { useLater } from "./useLater.js";
 import type { KeyGrant } from "../lib/keys";
+import { messageLink } from "../lib/messageLinks.js";
+
+/** A message that would notify you, shown inside Atrium while you're using it. */
+export interface Popup {
+  key: number;
+  room: string;
+  id: string;
+  /** Who wrote it (their person key), for the avatar. */
+  author: string;
+  title: string;
+  body: string;
+}
 
 export interface WorkspaceState {
   session: Session | null;
@@ -31,6 +43,8 @@ export interface WorkspaceState {
   device: string;
   view: WorkspaceView;
   status: RelayStatus;
+  /** People with Atrium open and connected right now (empty if the relay doesn't say). */
+  online: ReadonlySet<string>;
   loading: boolean;
   marks: ReadMarks;
   publish(draft: Draft): Promise<AtriumEvent | null>;
@@ -66,6 +80,9 @@ export interface WorkspaceState {
   /** Messages saved for later (on this computer), newest first. */
   saved: Saved[];
   toggleSaved(room: string, id: string): void;
+  /** Pop-ups inside Atrium: messages that notify you while Atrium is in front (newest last). */
+  popups: Popup[];
+  dismissPopup(key: number): void;
 }
 
 /** Opens a workspace session and keeps React state in step with it. */
@@ -82,6 +99,7 @@ export function useWorkspace(
   const [session, setSession] = useState<Session | null>(null);
   const [view, setView] = useState<WorkspaceView>(() => buildView([]));
   const [status, setStatus] = useState<RelayStatus>("connecting");
+  const [here, setHere] = useState<ReadonlySet<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [marks, setMarks] = useState<ReadMarks>(() => loadReadMarks(config.id));
   const prefsRef = useRef(prefs);
@@ -125,6 +143,7 @@ export function useWorkspace(
     const off = s.subscribe((arrival) => {
       setView(s.view);
       setStatus(s.status);
+      setHere(s.here);
       setPending((cur) => (cur.size === s.pending.size && [...cur].every((x) => s.pending.has(x)) ? cur : new Set(s.pending.keys())));
       if (!arrival?.live) return;
       for (const e of arrival.events) maybeNotify(e, s);
@@ -144,8 +163,17 @@ export function useWorkspace(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backend, config.id, config.folder, config.key, config.relay, secret]);
 
+  const [popups, setPopups] = useState<Popup[]>([]);
+  const dismissPopup = useCallback((key: number) => setPopups((cur) => cur.filter((p) => p.key !== key)), []);
+
+  // Going to a room answers its pop-ups.
+  useEffect(() => setPopups((cur) => (cur.some((p) => p.room === activeRoom) ? cur.filter((p) => p.room !== activeRoom) : cur)), [activeRoom]);
+
   /** Notifications are off by default except DMs and @mentions. Quiet hours,
-   *  Snooze and muted channels (unless you're @mentioned) hold them back. */
+   *  Snooze and muted channels (unless you're @mentioned) hold them back.
+   *  While Atrium is in front the pop-up shows inside it (the system wouldn't
+   *  show one for the app you're using); otherwise the system shows it, and
+   *  clicking it opens the message. */
   function maybeNotify(e: AtriumEvent, s: Session) {
     if (e.kind !== "message" || personOf(s.view, e.pubkey) === s.person) return;
     const p = prefsRef.current;
@@ -155,13 +183,20 @@ export function useWorkspace(
     const level = levelsRef.current[e.room];
     if (level === "muted" && !mentioned) return;
     if (p.notify === "mentions" && !forMe && level !== "all") return;
-    if (document.hasFocus() && activeRef.current === e.room) return;
+    const inFront = document.hasFocus();
+    if (inFront && activeRef.current === e.room) return;
     const who = displayName(s.view, personOf(s.view, e.pubkey));
     const where = isDm(e.room) ? who : `${who} in #${s.view.channels.find((c) => c.id === e.room)?.name ?? e.room}`;
     // An update reads as a sentence: "assigned Homepage hero to Maya".
     const via = viaOf(e);
     const body = via ? viaText(via, e.content).replace(/\*\*/g, "") : e.content;
-    void backend.notify(where, body.slice(0, 200));
+    const text = body.slice(0, 200);
+    const author = personOf(s.view, e.pubkey);
+    if (inFront) {
+      setPopups((cur) => [...cur.filter((p) => p.id !== e.id), { key: Date.now() + Math.random(), room: e.room, id: e.id, author, title: where, body: text }].slice(-3));
+      return;
+    }
+    void backend.notify(where, text, messageLink({ workspace: config.id, room: e.room, id: e.id }));
   }
 
   const publish = useCallback(async (draft: Draft) => (session ? session.publish(draft) : null), [session]);
@@ -197,6 +232,7 @@ export function useWorkspace(
 
   const device = session?.me ?? "";
   const me = session ? personOf(view, device) : "";
+  const online = useMemo(() => new Set([...here].map((d) => personOf(view, d))), [here, view]);
   const isUnread = useCallback(
     (room: string) => {
       const l = view.latest.get(room);
@@ -269,13 +305,13 @@ export function useWorkspace(
     });
     if (!isQuietNow(prefsRef.current) && prefsRef.current.notify !== "none") {
       const m = session ? findMessage(session.view, r.room, r.id) : undefined;
-      void backend.notify("Reminder", (m?.text || "A message you asked to be reminded about").slice(0, 200));
+      void backend.notify("Reminder", (m?.text || "A message you asked to be reminded about").slice(0, 200), messageLink({ workspace: config.id, room: r.room, id: r.id }));
     }
   });
 
   const id = config.id;
   return useMemo(
-    () => ({ session, id, me, device, view, status, loading, marks, publish, saveFile, openFile, imageUrl, fileUrl, dragOut, markRead, markAllRead, isUnread, muted, toggleMute, levels, setLevel, markUnread, threadMarks, markThreadSeen, pending, later, saved, toggleSaved }),
-    [session, id, me, device, view, status, loading, marks, publish, saveFile, openFile, imageUrl, fileUrl, dragOut, markRead, markAllRead, isUnread, muted, toggleMute, levels, setLevel, markUnread, threadMarks, markThreadSeen, pending, later, saved, toggleSaved]
+    () => ({ session, id, me, device, view, status, online, loading, marks, publish, saveFile, openFile, imageUrl, fileUrl, dragOut, markRead, markAllRead, isUnread, muted, toggleMute, levels, setLevel, markUnread, threadMarks, markThreadSeen, pending, later, saved, toggleSaved, popups, dismissPopup }),
+    [session, id, me, device, view, status, online, loading, marks, publish, saveFile, openFile, imageUrl, fileUrl, dragOut, markRead, markAllRead, isUnread, muted, toggleMute, levels, setLevel, markUnread, threadMarks, markThreadSeen, pending, later, saved, toggleSaved, popups, dismissPopup]
   );
 }

@@ -210,6 +210,56 @@ Evan, Dec 17, said yes to 27 of 30 items in the wish list doc (not picked:
   Windows Do not disturb from an app, and both systems already hold back
   notifications while they're on, so Atrium only says so in Settings.
 
+## Milestone 6 (0.7): notifications you can count on
+
+What notifies you hasn't changed (DMs and @mentions, unless you choose
+otherwise; quiet hours, Snooze and Muted hold them back). How it reaches you has:
+
+- **Atrium in front:** a pop-up in the window's corner (`Popups.tsx`), because
+  macOS shows no banner for the app you're using. At most three; each leaves
+  after 8 seconds, on a click, or when you go to its room.
+- **Atrium behind or closed:** the system's notification. It carries the
+  message's link, and a click brings Atrium forward on that message through
+  the same path as an `atrium://` link (`ipc.ts`).
+- **Staying awake:** `backgroundThrottling: "disabled"` stops macOS (14 and
+  later) from putting a covered window's web view to sleep. On a Mac, closing
+  the window hides it; the Dock icon brings it back and ⌘Q quits. On Windows,
+  closing still quits (keeping it running needs a tray icon).
+
+## The look refresh (0.7)
+
+Evan asked for Atrium to feel "nice and modern like a user would expect" and
+picked all eight suggestions (Dec 24).
+
+- **Icons:** one set of line icons in `Icon.tsx`, 16px, grey until you hover.
+- **Message box:** one box (`Composer.tsx`, `composer.css`) with attach, emoji,
+  mention, send later and send inside. Send turns blue when there's something to send.
+- **Conversation at the bottom:** a short conversation sits next to the box, and
+  text stops at 720px. The top of a room says what it is (`RoomStart.tsx`).
+- **Header:** one line. The team's "Now" line shows only when it's set.
+- **Messages:** 36px pictures (the avatar token is 32px; Evan picked the
+  mockup), faces on thread replies, a faint tint on messages that mention you
+  (none in Quiet mode).
+- **Online dots:** the relay tells a room which computers are connected; it
+  already knew, and stores nothing new. Apps ping every 45 seconds, so a
+  computer that went to sleep stops looking online within about 2.5 minutes. On
+  a relay without this, there are simply no dots.
+- **Settings:** seven sections in a window that keeps its size.
+- **Empty pages:** `EmptyState.tsx`: an icon, a title, a line of help, one action.
+
+Fixed on the way:
+
+- Pictures grew on every scroll on a Mac. The box took its size from the image
+  and the image from the box in percentages, and WebKit fed one back into the
+  other. The box now comes from the size stored with the message (`images.ts`).
+- Something written while offline for more than 10 minutes never reached the
+  relay, which refuses old envelopes. Unsent events are now sealed again when
+  the connection comes back, and a connection that died silently is noticed.
+- A submenu unfolded inside its menu and pushed the items below it down, so a
+  click meant for Copy link could land on Delete. Submenus now open beside it.
+- **Not yet:** only the open workspace is connected, so other workspaces on
+  the computer don't notify.
+
 ## Not now
 
 No calls or huddles, no bots or third-party integrations (Forme apps on your computer may post through your own Atrium, as you; see docs/forme-pairing.md), no workflow builder, no AI summaries, no public or cross-company channels. (Custom emoji were on this list until Dec 16: Evan chose full emoji plus up to 50 team emoji that only the owner and admins add.)

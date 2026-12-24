@@ -17,10 +17,6 @@
   box-shadow: var(--ui-shadow);
 }
 
-.dialog.wide {
-  width: min(560px, calc(100vw - 32px));
-}
-
 .dialog-head {
   display: flex;
   align-items: center;
@@ -33,15 +29,6 @@
   color: var(--ui-text-strong);
   font-size: var(--ui-text-lg);
   font-weight: var(--ui-weight-semibold);
-}
-
-.dialog-head .icon-btn {
-  color: var(--ui-text-muted);
-}
-
-.dialog-head .icon-btn:hover {
-  color: var(--ui-text-strong);
-  background: var(--ui-surface-hover);
 }
 
 .dialog-body {
@@ -59,72 +46,6 @@
   justify-content: flex-end;
   gap: var(--ui-space-4);
 }
-
-.settings section {
-  display: grid;
-  gap: var(--ui-space-4);
-  padding-bottom: var(--ui-space-6);
-  border-bottom: 1px solid var(--ui-border-soft);
-}
-
-.settings section:last-of-type {
-  border-bottom: 0;
-}
-
-.settings h3 {
-  margin: 0;
-  color: var(--ui-text-strong);
-  font-size: var(--ui-text-base);
-  font-weight: var(--ui-weight-semibold);
-}
-
-.settings .version {
-  color: var(--ui-text-faint);
-}
-
-.invite {
-  color: var(--ui-text-muted);
-}
-
-.theme-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--ui-space-4);
-}
-
-.theme-swatch {
-  display: flex;
-  align-items: center;
-  gap: var(--ui-space-4);
-  height: 36px;
-  padding: 0 var(--ui-space-4);
-  color: var(--ui-text);
-  font-size: var(--ui-text-sm);
-  background: var(--ui-surface-2);
-  border: 1px solid var(--ui-border-soft);
-  border-radius: var(--ui-radius-sm);
-  cursor: pointer;
-}
-
-.theme-swatch.active {
-  color: var(--ui-text-strong);
-  border-color: var(--ui-accent);
-}
-
-.swatch {
-  width: 16px;
-  height: 16px;
-  border: 1px solid var(--ui-border);
-  border-radius: var(--ui-radius-pill);
-}
-
-/* Swatches preview each theme's canvas color (from tokens.css). */
-.t-dark .swatch { background: #151515; } /* brand-ignore: theme preview */
-.t-graphite .swatch { background: #38393d; } /* brand-ignore: theme preview */
-.t-storm .swatch { background: #36404c; } /* brand-ignore: theme preview */
-.t-ash .swatch { background: #b3b7bc; } /* brand-ignore: theme preview */
-.t-fog .swatch { background: #b2bcc8; } /* brand-ignore: theme preview */
-.t-light .swatch { background: #f0f1f2; } /* brand-ignore: theme preview */
 
 .search {
   width: 100%;
@@ -164,7 +85,7 @@
   display: inline-grid;
   place-items: center;
   width: var(--ui-size-avatar-small);
-  color: var(--ui-text-faint);
+  color: var(--ui-text-muted);
 }
 
 /* Welcome */
@@ -180,18 +101,31 @@
   display: grid;
   gap: var(--ui-space-6);
   width: min(480px, calc(100vw - 32px));
-  padding: var(--ui-space-7) 0;
+  margin: var(--ui-space-7) 0;
+  padding: 32px;
+  background: var(--ui-surface-1);
+  border: 1px solid var(--ui-border-soft);
+  border-radius: var(--ui-radius-lg);
 }
 
-.welcome-panel h1 {
-  margin: 0;
+.welcome-head {
+  display: grid;
+  justify-items: center;
+  gap: var(--ui-space-4);
+  margin-bottom: var(--ui-space-4);
+  text-align: center;
+}
+
+.welcome-head h1 {
+  margin: var(--ui-space-3) 0 0;
   color: var(--ui-text-strong);
-  font-size: var(--ui-text-2xl);
+  font-size: var(--ui-text-xl);
   font-weight: var(--ui-weight-semibold);
   line-height: var(--ui-leading-tight);
 }
 
-.welcome-panel > p {
+.welcome-head p {
+  max-width: 360px;
   margin: 0;
 }
 
@@ -216,57 +150,11 @@
   font-weight: var(--ui-weight-medium);
   background: transparent;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--ui-radius-sm);
   cursor: pointer;
 }
 
 .segmented button.active {
   color: var(--ui-text-strong);
   background: var(--ui-surface-3);
-}
-
-/* Settings > People and Your computers */
-.member-list {
-  display: grid;
-  gap: var(--ui-space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.member-list li {
-  display: flex;
-  align-items: center;
-  gap: var(--ui-space-4);
-  min-height: 32px;
-}
-
-.member-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--ui-text);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.member-actions {
-  display: flex;
-  gap: var(--ui-space-2);
-}
-
-.quiet-hours {
-  display: flex;
-  align-items: center;
-  gap: var(--ui-space-4);
-  margin: var(--ui-space-2) 0 var(--ui-space-3) var(--ui-space-7);
-}
-
-.quiet-hours input[type="time"] {
-  width: auto;
-  height: 28px;
-}
-
-.pic-row > .avatar {
-  flex: none;
 }

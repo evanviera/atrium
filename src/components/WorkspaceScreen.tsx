@@ -9,6 +9,7 @@ import { Sidebar } from "./Sidebar.js";
 import { RoomView } from "./RoomView.js";
 import { CatchUp } from "./CatchUp.js";
 import { SearchView } from "./SearchView.js";
+import type { SettingsSection } from "./SettingsDialog";
 import { SettingsDialog } from "./SettingsDialog.js";
 import { NewChannelDialog } from "./NewChannelDialog.js";
 import { PeoplePicker } from "./PeoplePicker.js";
@@ -20,7 +21,7 @@ import { JoinWaiting } from "./JoinWaiting.js";
 import { useLobbyHost } from "./useLobby.js";
 import { usePairing } from "./usePairing.js";
 import { QuickSwitcher } from "./QuickSwitcher.js";
-import { PicsContext } from "./Avatar.js";
+import { OnlineContext, PicsContext } from "./Avatar.js";
 import { EmojiContext } from "./Emoji.js";
 import { SavedView } from "./SavedView.js";
 import type { MessageLink } from "../lib/messageLinks";
@@ -29,8 +30,10 @@ import { ContextMenu } from "./ContextMenu.js";
 import { PersonCard, PersonContext } from "./PersonCard.js";
 import { ThreadsView } from "./ThreadsView.js";
 import { PeopleView } from "./PeopleView.js";
+import { EmptyState } from "./EmptyState.js";
 import { FirstRun } from "./FirstRun.js";
 import { useShell } from "./useShell.js";
+import { Popups } from "./Popups.js";
 import { setWelcomed, welcomed } from "../lib/personal.js";
 
 interface Props {
@@ -68,6 +71,11 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
   const roomKey = `atrium:room:${config.id}`;
   const [room, setRoomState] = useState<string>(() => localStorage.getItem(roomKey) ?? "general");
   const [dialog, setDialog] = useState<"settings" | "channel" | "dm" | "switch" | null>(null);
+  const [section, setSection] = useState<SettingsSection>("you");
+  const openSettings = (at: SettingsSection = "you") => {
+    setSection(at);
+    setDialog("settings");
+  };
   const [focus, setFocus] = useState<{ id: string; threadOf?: string; n: number } | null>(null);
   const ws = useWorkspace(
     backend,
@@ -142,7 +150,7 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
       if (!(e.metaKey || e.ctrlKey)) return;
       if (e.key === ",") {
         e.preventDefault();
-        setDialog("settings");
+        openSettings();
       }
       if (e.key.toLowerCase() === "f" && !e.shiftKey) {
         e.preventDefault();
@@ -155,7 +163,7 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
     };
     window.addEventListener("keydown", onKey);
     const offMenu = backend.on("menu", (cmd) => {
-      if (cmd === "settings") setDialog("settings");
+      if (cmd === "settings") openSettings();
       if (cmd === "catch-up") setRoom(CATCH_UP);
       if (cmd === "search") setRoom(SEARCH);
       if (cmd === "saved") setRoom(SAVED);
@@ -204,6 +212,7 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
 
   return (
     <PicsContext.Provider value={pics}>
+    <OnlineContext.Provider value={ws.online}>
     <PersonContext.Provider value={showPerson}>
     <EmojiContext.Provider value={view.emoji}>
     <div className="app-shell">
@@ -215,7 +224,9 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
         onRoom={setRoom}
         onNewChannel={() => setDialog("channel")}
         onNewDm={() => setDialog("dm")}
-        onSettings={() => setDialog("settings")}
+        onSettings={() => openSettings()}
+        onInvite={() => openSettings("people")}
+        onFolder={() => openSettings("workspace")}
         onSwitch={onSwitch}
         onAddWorkspace={onAddWorkspace}
         layout={shell.layout}
@@ -225,11 +236,10 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
       />
       <main className="main" aria-label={title}>
         {view.members.removed.has(me) || view.members.unlinked.has(ws.device) ? (
-          <div className="center-screen removed-notice" role="status">
-            <p>{view.members.removed.has(me) ? `An admin removed you from ${config.name}.` : `This computer was unlinked from ${config.name}.`} Nothing new will arrive here. What's already on this computer stays.</p>
-            <button className="btn" onClick={onLeave}>
-              Leave workspace
-            </button>
+          <div className="center-screen" role="status">
+            <EmptyState icon="user" title={view.members.removed.has(me) ? `An admin removed you from ${config.name}.` : `This computer was unlinked from ${config.name}.`} action={{ label: "Leave workspace", onClick: onLeave }}>
+              Nothing new will arrive here. What's already on this computer stays.
+            </EmptyState>
           </div>
         ) : activeRoom === CATCH_UP ? (
           <CatchUp ws={ws} onOpen={setRoom} greeting={shell.greeting} />
@@ -240,11 +250,20 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
         ) : activeRoom === THREADS ? (
           <ThreadsView ws={ws} onOpen={(r, id) => openAt(r, id, id)} />
         ) : activeRoom === PEOPLE ? (
-          <PeopleView ws={ws} onMessage={(p) => setRoom(dmRoom(me, p))} />
+          <PeopleView ws={ws} onMessage={(p) => setRoom(dmRoom(me, p))} onInvite={() => openSettings("people")} />
         ) : (
-          <RoomView key={activeRoom} ws={ws} room={activeRoom} channel={channel} people={people} title={title} focus={focus} linkTools={linkTools} threadsInline={prefs.threadsInline} starred={shell.layout.starred.includes(activeRoom)} onStar={() => shell.toggleStar(activeRoom)} />
+          <RoomView key={activeRoom} ws={ws} room={activeRoom} channel={channel} people={people} title={title} focus={focus} linkTools={linkTools} threadsInline={prefs.threadsInline} starred={shell.layout.starred.includes(activeRoom)} onStar={() => shell.toggleStar(activeRoom)} onInvite={() => openSettings("people")} />
         )}
       </main>
+      <Popups
+        popups={ws.popups}
+        view={view}
+        onOpen={(p) => {
+          ws.dismissPopup(p.key);
+          openAt(p.room, p.id);
+        }}
+        onDismiss={ws.dismissPopup}
+      />
       {roomMenu && <ContextMenu at={roomMenu} onClose={() => setRoomMenu(null)} />}
       {person && <PersonCard view={view} me={me} person={person.id} at={person.at} onMessage={(p) => setRoom(dmRoom(me, p))} onClose={() => setPerson(null)} />}
       {firstRun && !dialog && !ws.loading && (
@@ -258,6 +277,7 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
       )}
       {dialog === "settings" && (
         <SettingsDialog
+          start={section}
           backend={backend}
           ws={ws}
           config={config}
@@ -297,6 +317,7 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
     </div>
     </EmojiContext.Provider>
     </PersonContext.Provider>
+    </OnlineContext.Provider>
     </PicsContext.Provider>
   );
 }

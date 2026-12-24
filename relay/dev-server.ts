@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
 import type { Connection } from "./core";
-import { handleMessage, MemoryStore } from "./core.js";
+import { handleMessage, MemoryStore, sendPresence } from "./core.js";
 import { Accounts, accountsResponse } from "./accounts.js";
 
 // A local relay for development and the e2e tests: `npm run dev:relay`.
@@ -61,7 +61,10 @@ wss.on("connection", (ws: WebSocket, req) => {
   ws.on("message", (data) => {
     chain = chain.then(() => handleMessage(name, conn, String(data), room.store, () => [...room.conns]));
   });
-  ws.on("close", () => room.conns.delete(conn));
+  ws.on("close", () => {
+    room.conns.delete(conn);
+    sendPresence([...room.conns]);
+  });
 });
 
 server.listen(port, () => console.log(`Atrium dev relay on ws://127.0.0.1:${port}`));

@@ -26,6 +26,46 @@ export interface Connection {
   close(code: number, reason: string): void;
   /** Set once the hello checks out. */
   pubkey: string | null;
+  /** When its last ping came (ms), if it has sent any. */
+  seen?: number | null;
+}
+
+/** Apps ping so a computer that went to sleep doesn't look online forever.
+ *  On Cloudflare the runtime answers these without waking the room. */
+export const PING = '{"t":"ping"}';
+export const PONG = '{"t":"pong"}';
+/** No ping for this long: the computer is gone, even if the socket never closed. */
+export const GONE_MS = 150_000;
+
+/** Tell everyone in the room which keys are connected. The relay knows this
+ *  anyway; it's never stored. */
+export function sendPresence(conns: Connection[]): void {
+  const who = [...new Set(conns.flatMap((c) => (c.pubkey ? [c.pubkey] : [])))].sort();
+  const out = JSON.stringify({ t: "here", who });
+  for (const c of conns) {
+    if (!c.pubkey) continue;
+    try {
+      c.send(out);
+    } catch {
+      // gone; its close follows
+    }
+  }
+}
+
+/** Close connections that stopped pinging. True if any were dropped. */
+export function dropGone(conns: Connection[], now: number): boolean {
+  let dropped = false;
+  for (const c of conns) {
+    if (!c.pubkey || !c.seen || now - c.seen < GONE_MS) continue;
+    c.pubkey = null;
+    dropped = true;
+    try {
+      c.close(4008, "Gone quiet");
+    } catch {
+      // already closed
+    }
+  }
+  return dropped;
 }
 
 export interface RoomStore {
@@ -41,11 +81,21 @@ export function deliverTo(env: Envelope, pubkey: string | null): boolean {
 }
 
 export async function handleMessage(room: string, conn: Connection, data: string, store: RoomStore, everyone: () => Connection[], now = Date.now()): Promise<void> {
-  let msg: { t?: string; env?: unknown } & Partial<Hello>;
+  let msg: { t?: string; env?: unknown } & Partial<Omit<Hello, "t">>;
   try {
     msg = JSON.parse(data);
   } catch {
     conn.send(JSON.stringify({ t: "error", msg: "Bad JSON" }));
+    return;
+  }
+  if (msg.t === "ping") {
+    conn.seen = now;
+    conn.send(PONG);
+    return;
+  }
+  // Someone came back to their window: is everyone who looked online still there?
+  if (msg.t === "who") {
+    if (conn.pubkey && dropGone(everyone().filter((c) => c !== conn), now)) sendPresence(everyone());
     return;
   }
   if (msg.t === "hello") {
@@ -58,6 +108,8 @@ export async function handleMessage(room: string, conn: Connection, data: string
     for (const s of await store.after(after)) {
       if (deliverTo(s.env, conn.pubkey)) conn.send(JSON.stringify({ t: "env", seq: s.seq, env: s.env }));
     }
+    dropGone(everyone().filter((c) => c !== conn), now);
+    sendPresence(everyone());
     conn.send(JSON.stringify({ t: "ready", seq: await store.lastSeq() }));
     return;
   }

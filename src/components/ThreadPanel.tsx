@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Message, Profile } from "../lib/state";
 import { MessageItem } from "./MessageItem.js";
 import { Composer } from "./Composer.js";
+import { Icon } from "./Icon.js";
 
 type ItemProps = Omit<React.ComponentProps<typeof MessageItem>, "m" | "grouped">;
 
@@ -40,7 +41,7 @@ export function ThreadPanel({ parent, where, people, item, draft, draftVersion, 
           <span className="muted">{where}</span>
         </div>
         <button className="icon-btn" onClick={onClose} aria-label="Close thread" title="Close (Esc)">
-          ×
+          <Icon name="x" />
         </button>
       </header>
       <div className="thread-panel-list" ref={listRef} onScroll={(e) => (stuck.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 40)}>

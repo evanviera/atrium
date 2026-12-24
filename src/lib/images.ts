@@ -23,6 +23,17 @@ export const MAX_IMAGES = 6;
 const PREVIEW_MAX = 640;
 const PREVIEW_BYTES = 70_000;
 
+/** The biggest a picture shows in a message. */
+const SHOWN_WIDTH = 560;
+const SHOWN_HEIGHT = 420;
+
+/** How big a picture shows, from the size its message carries. It never depends
+ *  on the loaded file, so a picture can't change size once it's on screen. */
+export function pictureSize(img: Pick<ImageRef, "width" | "height">): { width: number; height: number } {
+  const scale = Math.min(1, SHOWN_WIDTH / img.width, SHOWN_HEIGHT / img.height);
+  return { width: Math.max(1, Math.round(img.width * scale)), height: Math.max(1, Math.round(img.height * scale)) };
+}
+
 export function imagePath(img: Pick<ImageRef, "hash" | "ext">): string {
   return `files/${img.hash}.${img.ext}`;
 }

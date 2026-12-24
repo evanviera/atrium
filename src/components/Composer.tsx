@@ -1,13 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Profile } from "../lib/state";
 import { extOf, MAX_IMAGES } from "../lib/images.js";
 import { MAX_FILE_BYTES } from "../lib/files.js";
 import type { EmojiItem } from "../lib/emoji";
 import { matchEmoji, standardEmoji } from "../lib/emoji.js";
-import { useContext } from "react";
 import { Emoji, EmojiContext } from "./Emoji.js";
 import { EmojiPicker } from "./EmojiPicker.js";
 import { loadDraft, saveDraft } from "../lib/prefs.js";
+import { Icon } from "./Icon.js";
 import { SendLaterMenu } from "./SendLater.js";
 import { wrapSelection } from "../lib/textEdit.js";
 
@@ -15,7 +15,7 @@ interface Props {
   people: Profile[];
   placeholder: string;
   onSend(text: string, images: File[]): Promise<void>;
-  /** Allow attaching images and files (paste, drop or the + button). Off while editing. */
+  /** Allow attaching images and files (paste, drop or the paperclip). Off while editing. */
   images?: boolean;
   onCancel?: () => void;
   /** Up arrow in an empty composer edits your last message. */
@@ -26,7 +26,7 @@ interface Props {
   saveLabel?: string;
   /** Keep unsent text under this key (prefs.draftKey), across switching rooms and restarts. */
   draft?: string;
-  /** Send at a later time instead (the ⏱ button). */
+  /** Send at a later time instead (the clock button). */
   onSendLater?(text: string, files: File[], at: number): Promise<void>;
   /** Files dropped somewhere else in the room, to attach here. */
   dropped?: { files: File[]; n: number } | null;
@@ -34,7 +34,8 @@ interface Props {
 
 const MARKS: Record<string, string> = { b: "**", i: "_", e: "`" };
 
-/** Enter sends, Shift+Enter adds a line, @ suggests people, Esc cancels an edit. */
+/** The message box: the text, with attach, emoji, mention, send later and send
+ *  inside it. Enter sends, Shift+Enter adds a line, @ suggests people, Esc cancels an edit. */
 export function Composer({ people, placeholder, onSend, onCancel, onEditLast, initial = "", autoFocus, compact, saveLabel, images: allowImages, draft, onSendLater, dropped }: Props) {
   const [text, setTextState] = useState(() => initial || (draft ? loadDraft(draft) : ""));
   const setText = (t: string) => {
@@ -73,12 +74,19 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
   const [pick, setPick] = useState(0);
   const [caret, setCaret] = useState(text.length);
   const ref = useRef<HTMLTextAreaElement>(null);
+  /** What to select once the changed text is in the box. */
+  const selectNext = useRef<[number, number] | null>(null);
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
+    // In step with the text, so a fast typist's next letter lands after it.
+    if (!selectNext.current) return;
+    el.focus();
+    el.setSelectionRange(...selectNext.current);
+    selectNext.current = null;
   }, [text]);
 
   useEffect(() => {
@@ -115,14 +123,16 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
         : [];
 
   const insertAtCaret = (before: string) => {
-    const next = before + text.slice(caret);
-    setText(next);
+    selectNext.current = [before.length, before.length];
+    setText(before + text.slice(caret));
     setCaret(before.length);
-    requestAnimationFrame(() => {
-      ref.current?.focus();
-      ref.current?.setSelectionRange(before.length, before.length);
-    });
   };
+  /** Add a word at the caret, with a space before it if it needs one. */
+  const insertWord = (word: string) => {
+    const before = text.slice(0, caret);
+    insertAtCaret(`${before}${before && !/\s$/.test(before) ? " " : ""}${word}`);
+  };
+  const empty = !text.trim() && files.length === 0;
   const complete = (sg: Suggestion) => insertAtCaret(text.slice(0, caret).replace(sg.pattern, sg.insert));
 
   const submit = async (at?: number) => {
@@ -151,7 +161,7 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
       const w = wrapSelection(text, el.selectionStart, el.selectionEnd, mark);
       setText(w.text);
       setCaret(w.end);
-      requestAnimationFrame(() => el.setSelectionRange(w.start, w.end));
+      selectNext.current = [w.start, w.end];
       return;
     }
     if (matches.length > 0) {
@@ -204,43 +214,6 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
           ))}
         </ul>
       )}
-      {files.length > 0 && (
-        <div className="attachments">
-          {files.map((f, i) => (
-            <span className={`attachment${f.url ? "" : " file"}`} key={f.key}>
-              {f.url ? <img src={f.url} alt={f.file.name} /> : <span className="attachment-name">{f.file.name || "File"}</span>}
-              <button className="attachment-remove" onClick={() => removeFile(i)} aria-label={`Remove ${f.file.name}`}>
-                ×
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-      {note && <p className="composer-note">{note}</p>}
-      <div className="composer-row">
-      {allowImages && (
-        <>
-          <button className="icon-btn attach" onClick={() => pickRef.current?.click()} aria-label="Add images or files" title="Add images or files">
-            +
-          </button>
-          <input
-            ref={pickRef}
-            type="file"
-            multiple
-            hidden
-            data-testid="image-input"
-            onChange={(e) => {
-              addFiles(e.target.files ?? []);
-              e.target.value = "";
-            }}
-          />
-        </>
-      )}
-      {onSendLater && !saveLabel && (
-        <button className="icon-btn later-btn" onClick={() => setLaterOpen((v) => !v)} aria-label="Send later" title="Send later" disabled={!text.trim() && files.length === 0}>
-          ◷
-        </button>
-      )}
       {laterOpen && (
         <SendLaterMenu
           onPick={(at) => {
@@ -250,54 +223,105 @@ export function Composer({ people, placeholder, onSend, onCancel, onEditLast, in
           onClose={() => setLaterOpen(false)}
         />
       )}
-      {!saveLabel && (
-        <button className="icon-btn emoji-btn" onClick={() => setEmojiOpen((v) => !v)} aria-label="Emoji" title="Emoji">
-          ☺
-        </button>
-      )}
       {emojiOpen && (
         <EmojiPicker
           className="above-composer"
           onClose={() => setEmojiOpen(false)}
           onPick={(e) => {
             setEmojiOpen(false);
-            const before = text.slice(0, caret);
-            insertAtCaret(`${before}${before && !/\s$/.test(before) ? " " : ""}${e} `);
+            insertWord(`${e} `);
           }}
         />
       )}
-      <textarea
-        ref={ref}
-        rows={1}
-        value={text}
-        placeholder={placeholder}
-        aria-label={placeholder}
-        onChange={(e) => {
-          setText(e.target.value);
-          setCaret(e.target.selectionStart);
-          setPick(0);
+      {note && <p className="composer-note">{note}</p>}
+      <div
+        className="composer-box"
+        onMouseDown={(e) => {
+          // Anywhere in the box that isn't a button puts the caret in the text.
+          if ((e.target as HTMLElement).closest("button, textarea")) return;
+          e.preventDefault();
+          ref.current?.focus();
         }}
-        onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-        onKeyDown={onKey}
-        onPaste={(e) => {
-          const pasted = [...e.clipboardData.files];
-          if (pasted.length && allowImages) {
-            e.preventDefault();
-            addFiles(pasted);
-          }
-        }}
-      />
+      >
+        {files.length > 0 && (
+          <div className="attachments">
+            {files.map((f, i) => (
+              <span className={`attachment${f.url ? "" : " file"}`} key={f.key}>
+                {f.url ? <img src={f.url} alt={f.file.name} /> : <span className="attachment-name">{f.file.name || "File"}</span>}
+                <button className="attachment-remove" onClick={() => removeFile(i)} aria-label={`Remove ${f.file.name}`}>
+                  <Icon name="x" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+        <textarea
+          ref={ref}
+          rows={1}
+          value={text}
+          placeholder={placeholder}
+          aria-label={placeholder}
+          onChange={(e) => {
+            setText(e.target.value);
+            setCaret(e.target.selectionStart);
+            setPick(0);
+          }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+          onKeyDown={onKey}
+          onPaste={(e) => {
+            const pasted = [...e.clipboardData.files];
+            if (pasted.length && allowImages) {
+              e.preventDefault();
+              addFiles(pasted);
+            }
+          }}
+        />
+        {saveLabel ? (
+          <div className="composer-bar editing">
+            <button className="btn ghost small" onClick={onCancel}>
+              Cancel
+            </button>
+            <button className="btn primary small" onClick={() => void submit()} disabled={empty}>
+              {saveLabel}
+            </button>
+          </div>
+        ) : (
+          <div className="composer-bar">
+            {allowImages && (
+              <>
+                <button className="icon-btn" onClick={() => pickRef.current?.click()} aria-label="Add images or files" title="Add images or files">
+                  <Icon name="paperclip" />
+                </button>
+                <input
+                  ref={pickRef}
+                  type="file"
+                  multiple
+                  hidden
+                  data-testid="image-input"
+                  onChange={(e) => {
+                    addFiles(e.target.files ?? []);
+                    e.target.value = "";
+                  }}
+                />
+              </>
+            )}
+            <button className="icon-btn" onClick={() => setEmojiOpen((v) => !v)} aria-label="Emoji" title="Emoji">
+              <Icon name="smile" />
+            </button>
+            <button className="icon-btn" onClick={() => insertWord("@")} aria-label="Mention someone" title="Mention someone (@)">
+              <Icon name="at" />
+            </button>
+            {onSendLater && (
+              <button className="icon-btn" onClick={() => setLaterOpen((v) => !v)} aria-label="Send later" title="Send later" disabled={empty}>
+                <Icon name="clock" />
+              </button>
+            )}
+            <button className="icon-btn send-btn" onClick={() => void submit()} aria-label="Send message" title="Send (Enter)" disabled={empty}>
+              <Icon name="arrow" />
+            </button>
+          </div>
+        )}
       </div>
-      {saveLabel ? (
-        <div className="composer-actions">
-          <button className="btn ghost small" onClick={onCancel}>
-            Cancel
-          </button>
-          <button className="btn primary small" onClick={() => void submit()} disabled={!text.trim() && files.length === 0}>
-            {saveLabel}
-          </button>
-        </div>
-      ) : null}
     </div>
   );
 }

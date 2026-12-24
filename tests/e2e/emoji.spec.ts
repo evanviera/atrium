@@ -11,6 +11,7 @@ test("profile pictures, any emoji, and team emoji that admins add", async ({ bro
   await ann.keyboard.press("Control+,");
   await ann.getByTestId("pic-input").setInputFiles("assets/icon-1024.png");
   await expect(ann.locator(".pic-row img.avatar")).toBeVisible();
+  await ann.getByRole("tab", { name: "Team emoji" }).click();
   await ann.getByTestId("emoji-input").setInputFiles("assets/icon-1024.png");
   await ann.getByLabel("Emoji name").fill("forme");
   await ann.getByRole("button", { name: "Add", exact: true }).click();
@@ -19,6 +20,7 @@ test("profile pictures, any emoji, and team emoji that admins add", async ({ bro
 
   // Bo isn't an admin: he sees the emoji but can't add one.
   await bo.keyboard.press("Control+,");
+  await bo.getByRole("tab", { name: "Team emoji" }).click();
   await expect(bo.locator(".emoji-row code")).toHaveText(":forme:");
   await expect(bo.getByRole("button", { name: "Add emoji…" })).toHaveCount(0);
   await bo.keyboard.press("Escape");

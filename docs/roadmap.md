@@ -60,6 +60,20 @@ Evan, Dec 22: finish Cerno's roadmap, its Atrium part included.
 - [x] forme.md page for Cerno links (forme-website)
 - [x] Release 0.6.0 together with Cerno 0.4.0 and Limn 1.2.0
 
+## Milestone 6: notifications you can count on (0.7)
+
+Evan, Dec 24: pop-up notifications. Design in [plan.md](plan.md#milestone-6-07-notifications-you-can-count-on).
+
+- [x] Pop-ups inside Atrium while you're using it
+- [x] Click a notification to open its message
+- [x] Keep listening in the background; closing the window on a Mac keeps Atrium running
+- [x] Send a test, in Settings
+- [ ] Try on a real Mac and on Windows: the pop-up, the click, closing the window, an hour in the background
+- [ ] Notify from every workspace on this computer, not only the open one
+- [x] The look refresh: icons, one message box, conversation at the bottom, one-line header, livelier messages, online dots, settings in sections, empty pages ([plan.md](plan.md#the-look-refresh-07))
+- [x] Pictures no longer grow while you scroll; messages written offline always go out
+- [x] Release 0.7.0, with a relay deploy for online dots
+
 ## Later
 
 - [x] Locus board previews (needs Locus 0.6 board links)

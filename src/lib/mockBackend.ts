@@ -91,11 +91,12 @@ export function mockBackend(): Backend {
       const bin = atob(v);
       return Uint8Array.from(bin, (c) => c.charCodeAt(0));
     },
-    async notify(title, body) {
+    async notify(title, body, link) {
       // Recorded for the e2e tests; the browser build doesn't pop anything up.
       const list = JSON.parse(get("notified") ?? "[]") as string[];
       list.push(`${title}: ${body}`);
       set("notified", JSON.stringify(list));
+      if (link) set("notified-link", link);
     },
     async revealFolder() {},
     async openFile(_w, _f, path, reveal) {

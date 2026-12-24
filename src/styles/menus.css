@@ -6,7 +6,7 @@
   z-index: 70;
   background: var(--ui-surface-raised);
   border: 1px solid var(--ui-border-soft);
-  border-radius: var(--ui-radius-sm);
+  border-radius: var(--ui-radius-lg);
   box-shadow: var(--ui-shadow);
 }
 
@@ -18,11 +18,18 @@
   padding: var(--ui-space-2);
 }
 
+.menu-parent {
+  position: relative;
+}
+
 .context-menu.submenu {
-  position: static;
-  margin: var(--ui-space-1) 0 var(--ui-space-1) var(--ui-space-5);
-  min-width: 0;
-  box-shadow: none;
+  position: absolute;
+  z-index: 1;
+  min-width: 140px;
+}
+
+.submenu .menu-item {
+  white-space: nowrap;
 }
 
 .menu-divider {
@@ -34,10 +41,9 @@
 .menu-item {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--ui-space-5);
+  gap: var(--ui-space-4);
   width: 100%;
-  min-height: 28px;
+  min-height: 30px;
   padding: 0 var(--ui-space-4);
   color: var(--ui-text);
   font-size: var(--ui-text-sm);
@@ -69,6 +75,18 @@
   color: var(--ui-danger);
 }
 
+.menu-label {
+  flex: 1;
+}
+
+.menu-item > .icon {
+  color: var(--ui-text-muted);
+}
+
+.menu-item.danger > .icon {
+  color: inherit;
+}
+
 .menu-hint {
   color: var(--ui-text-faint);
   font-size: var(--ui-text-xs);
@@ -76,16 +94,12 @@
 }
 
 /* Send later: a small menu above the box you type in. */
-.composer-row {
-  position: relative;
-}
-
 .send-later {
   position: absolute;
-  right: 0;
+  left: 0;
   bottom: calc(100% + var(--ui-space-3));
   display: grid;
-  width: 280px;
+  width: 320px;
   padding: var(--ui-space-2);
 }
 
@@ -104,10 +118,11 @@
   margin-top: var(--ui-space-2);
 }
 
-.send-later-custom input {
+.send-later-custom input:not([type="checkbox"]):not([type="radio"]) {
   flex: 1;
   min-width: 0;
   height: 28px;
+  padding: 0 var(--ui-space-4);
   font-size: var(--ui-text-sm);
 }
 
@@ -157,6 +172,13 @@
   cursor: pointer;
 }
 
+/* The reset above would take the name's weight and color away. */
+.person-btn.message-author {
+  color: var(--ui-text-strong);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.person-btn.message-author:hover,
 .person-btn:hover .message-author {
   text-decoration: underline;
 }
@@ -234,6 +256,7 @@
 
 .status-custom {
   display: flex;
+  align-items: center;
   gap: var(--ui-space-3);
 }
 
@@ -256,7 +279,23 @@
   display: grid;
   gap: var(--ui-space-3);
   margin: 0;
-  padding-left: var(--ui-space-6);
+  padding: 0;
+  list-style: none;
+}
+
+.first-run-list li {
+  display: flex;
+  gap: var(--ui-space-5);
+}
+
+.first-run-list .icon {
+  margin-top: 2px;
+  color: var(--ui-text-muted);
+}
+
+.first-run-list strong {
+  color: var(--ui-text-strong);
+  font-weight: var(--ui-weight-semibold);
 }
 
 .first-run-keys {
@@ -278,4 +317,87 @@
 .first-run-keys dd {
   margin: 0;
   color: var(--ui-text-muted);
+}
+
+/* Pop-ups inside Atrium: messages that notify you while it's in front. */
+.popups {
+  position: fixed;
+  top: 64px; /* Under the room header, clear of its controls */
+  right: var(--ui-space-6);
+  z-index: 80;
+  display: grid;
+  gap: var(--ui-space-4);
+  width: 340px;
+}
+
+.popup {
+  display: flex;
+  align-items: flex-start;
+  background: var(--ui-surface-raised);
+  border: 1px solid var(--ui-border-soft);
+  border-radius: var(--ui-radius-lg);
+  box-shadow: var(--ui-shadow);
+  animation: popup-in var(--ui-duration-fast) ease-out;
+}
+
+.popup-open {
+  display: flex;
+  flex: 1;
+  gap: var(--ui-space-5);
+  min-width: 0;
+  padding: var(--ui-space-5);
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: var(--ui-radius-lg);
+  cursor: pointer;
+}
+
+.popup-open:hover {
+  background: var(--ui-surface-hover);
+}
+
+.popup-open:focus-visible {
+  outline: none;
+  box-shadow: var(--ui-focus);
+}
+
+.popup-open .avatar {
+  flex: none;
+}
+
+.popup-text {
+  display: grid;
+  gap: var(--ui-space-1);
+  min-width: 0;
+}
+
+.popup-text strong {
+  overflow: hidden;
+  color: var(--ui-text-strong);
+  font-size: var(--ui-text-sm);
+  font-weight: var(--ui-weight-semibold);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.popup-text span {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ui-text);
+  font-size: var(--ui-text-sm);
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.popup-close {
+  margin: var(--ui-space-3);
+}
+
+@keyframes popup-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
 }

@@ -5,7 +5,10 @@ import { useState } from "react";
 import { displayName, dmRooms, liveStatus, MAX_CHANNELS } from "../lib/state.js";
 import type { SidebarLayout } from "../lib/personal";
 import { arrange, moveInOrder } from "../lib/personal.js";
-import { Avatar } from "./Avatar.js";
+import { Avatar, AvatarOnline, OnlineNote } from "./Avatar.js";
+import type { MenuAt } from "./ContextMenu";
+import { ContextMenu } from "./ContextMenu.js";
+import { Icon } from "./Icon.js";
 
 interface Props {
   ws: WorkspaceState;
@@ -16,6 +19,9 @@ interface Props {
   onNewChannel(): void;
   onNewDm(): void;
   onSettings(): void;
+  /** Settings at the invite link, or the shared folder. */
+  onInvite(): void;
+  onFolder(): void;
   onSwitch(id: string): void;
   onAddWorkspace(): void;
   layout: SidebarLayout;
@@ -28,7 +34,7 @@ interface Props {
 
 const STATUS_TEXT = { live: "Connected", connecting: "Connecting…", offline: "Offline. Messages send when you're back." } as const;
 
-export function Sidebar({ ws, config, workspaces, room, onRoom, onNewChannel, onNewDm, onSettings, onSwitch, onAddWorkspace, layout, onLayout, threads, onRoomMenu }: Props) {
+export function Sidebar({ ws, config, workspaces, room, onRoom, onNewChannel, onNewDm, onSettings, onInvite, onFolder, onSwitch, onAddWorkspace, layout, onLayout, threads, onRoomMenu }: Props) {
   const { view, me, isUnread, status } = ws;
   const starred = layout.starred;
   const allChannels = arrange(view.channels.filter((c) => !c.archived), layout.order);
@@ -36,6 +42,7 @@ export function Sidebar({ ws, config, workspaces, room, onRoom, onNewChannel, on
   const allDms = dmRooms(view, me);
   const dms = allDms.filter((r) => !starred.includes(r));
   const anyUnread = [...view.latest.keys()].some(isUnread);
+  const [switcher, setSwitcher] = useState<MenuAt | null>(null);
   const [dragged, setDragged] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
 
@@ -76,9 +83,7 @@ export function Sidebar({ ws, config, workspaces, room, onRoom, onNewChannel, on
         dropOn(c.id);
       }}
     >
-      <span className="nav-glyph" aria-hidden>
-        #
-      </span>
+      <Icon name="hash" />
       <span className="nav-label">{c.name}</span>
       {isUnread(c.id) && <span className="unread-dot" aria-label="New messages" />}
     </button>
@@ -89,9 +94,12 @@ export function Sidebar({ ws, config, workspaces, room, onRoom, onNewChannel, on
     const st = liveStatus(view.profiles.get(peer));
     return (
       <button key={r} className={`nav-item${room === r ? " active" : ""}${isUnread(r) ? " unread" : ""}`} onClick={() => onRoom(r)} onContextMenu={menu(r)} title={st ?? undefined}>
-        <Avatar name={name} pubkey={peer} small />
-        <span className="nav-label">{peer === me ? `${name} (you)` : name}</span>
-        {st && <span className="nav-status" title={st} aria-label={st} />}
+        <AvatarOnline name={name} pubkey={peer} small />
+        <span className="nav-label">
+          {peer === me ? `${name} (you)` : name}
+          {st && <span className="nav-status">{st}</span>}
+          <OnlineNote person={peer} />
+        </span>
         {isUnread(r) && <span className="unread-dot" aria-label="New messages" />}
       </button>
     );
@@ -99,62 +107,59 @@ export function Sidebar({ ws, config, workspaces, room, onRoom, onNewChannel, on
 
   return (
     <nav className="sidebar" aria-label="Workspace">
-      <div className="sidebar-head">
+      <button
+        className="workspace-switch"
+        aria-haspopup="menu"
+        aria-label={`Workspace: ${config.name}`}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setSwitcher({
+            x: r.left,
+            y: r.bottom + 4,
+            items: [
+              ...workspaces.map((w) => ({ label: w.name, checked: w.id === config.id, onPick: () => w.id !== config.id && onSwitch(w.id) })),
+              { label: "Add a workspace…", icon: "plus", divider: true, onPick: onAddWorkspace },
+              { label: "Invite people…", icon: "users", onPick: onInvite },
+              { label: "Settings…", icon: "settings", onPick: onSettings }
+            ]
+          });
+        }}
+      >
         <span className="workspace-mark" aria-hidden>
           {config.name.slice(0, 1).toUpperCase()}
         </span>
-        {workspaces.length > 1 ? (
-          <select className="workspace-switch" value={config.id} onChange={(e) => (e.target.value === "+" ? onAddWorkspace() : onSwitch(e.target.value))} aria-label="Workspace">
-            {workspaces.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.name}
-              </option>
-            ))}
-            <option value="+">Add a workspace…</option>
-          </select>
-        ) : (
-          <span className="workspace-name">{config.name}</span>
-        )}
-      </div>
+        <span className="workspace-name">{config.name}</span>
+        <Icon name="chevron-down" />
+      </button>
 
       <button className={`nav-item${room === "catch-up" ? " active" : ""}`} onClick={() => onRoom("catch-up")}>
-        <span className="nav-glyph" aria-hidden>
-          ◦
-        </span>
+        <Icon name="inbox" />
         <span className="nav-label">Catch up</span>
         {anyUnread && <span className="unread-dot" aria-label="New messages" />}
       </button>
 
       <button className={`nav-item${room === "search" ? " active" : ""}`} onClick={() => onRoom("search")} title="Search (⌘F)">
-        <span className="nav-glyph" aria-hidden>
-          ⌕
-        </span>
+        <Icon name="search" />
         <span className="nav-label">Search</span>
       </button>
 
       {ws.saved.length > 0 && (
         <button className={`nav-item${room === "saved" ? " active" : ""}`} onClick={() => onRoom("saved")} title="Saved (⇧⌘S)">
-          <span className="nav-glyph" aria-hidden>
-            ▫
-          </span>
+          <Icon name="bookmark" />
           <span className="nav-label">Saved</span>
         </button>
       )}
 
       {threads.any && (
         <button className={`nav-item${room === "threads" ? " active" : ""}`} onClick={() => onRoom("threads")}>
-          <span className="nav-glyph" aria-hidden>
-            ↩
-          </span>
+          <Icon name="chat" />
           <span className="nav-label">Threads</span>
           {threads.isNew && <span className="unread-dot" aria-label="New replies" />}
         </button>
       )}
 
       <button className={`nav-item${room === "people" ? " active" : ""}`} onClick={() => onRoom("people")}>
-        <span className="nav-glyph" aria-hidden>
-          ◎
-        </span>
+        <Icon name="users" />
         <span className="nav-label">People</span>
       </button>
 
@@ -186,7 +191,7 @@ export function Sidebar({ ws, config, workspaces, room, onRoom, onNewChannel, on
         <span className="nav-heading">Channels</span>
         {channels.length < MAX_CHANNELS && (
           <button className="nav-add" onClick={onNewChannel} aria-label="New channel" title="New channel">
-            +
+            <Icon name="plus" />
           </button>
         )}
       </div>
@@ -195,26 +200,37 @@ export function Sidebar({ ws, config, workspaces, room, onRoom, onNewChannel, on
       <div className="nav-section">
         <span className="nav-heading">Direct messages</span>
         <button className="nav-add" onClick={onNewDm} aria-label="New direct message" title="New direct message">
-          +
+          <Icon name="plus" />
         </button>
       </div>
       {dms.map(dmButton)}
       {room.startsWith("dm:") && !allDms.includes(room) && (
         <button className="nav-item active" onClick={() => onRoom(room)}>
-          <Avatar name={displayName(view, dmPeer(room, me))} pubkey={dmPeer(room, me)} small />
-          <span className="nav-label">{displayName(view, dmPeer(room, me))}</span>
+          <AvatarOnline name={displayName(view, dmPeer(room, me))} pubkey={dmPeer(room, me)} small />
+          <span className="nav-label">
+            {displayName(view, dmPeer(room, me))}
+            <OnlineNote person={dmPeer(room, me)} />
+          </span>
         </button>
       )}
 
       <div className="sidebar-bottom">
         <button className="nav-item me" onClick={onSettings} title="Settings (⌘,)">
-          <Avatar name={displayName(view, me)} pubkey={me} small />
+          <span className="avatar-wrap">
+            <Avatar name={displayName(view, me)} pubkey={me} small />
+            <span className={`online-dot ${status}`} role="img" title={STATUS_TEXT[status]} aria-label={STATUS_TEXT[status]} />
+          </span>
           <span className="nav-label">{view.profiles.get(me)?.name ?? "You"}</span>
-          <span className={`status-dot ${status}`} title={STATUS_TEXT[status]} aria-label={STATUS_TEXT[status]} />
+          <Icon name="settings" />
         </button>
         {status === "offline" && <p className="sidebar-note">{STATUS_TEXT.offline}</p>}
-        {!config.folder && <p className="sidebar-note">History is only on this computer. Add a shared folder in Settings.</p>}
+        {!config.folder && (
+          <button className="sidebar-note" onClick={onFolder}>
+            History is only on this computer. Add a shared folder.
+          </button>
+        )}
       </div>
+      {switcher && <ContextMenu at={switcher} onClose={() => setSwitcher(null)} />}
     </nav>
   );
 }

@@ -19,6 +19,7 @@ async function startWorkspace(page: Page, name: string) {
 
 async function copyFromSettings(page: Page, button: string): Promise<string> {
   await page.keyboard.press("Control+,");
+  await page.getByRole("tab", { name: button === "Copy link" ? "People" : "You" }).click();
   await page.getByRole("button", { name: button }).click();
   const text = await page.evaluate(() => navigator.clipboard.readText());
   await page.keyboard.press("Escape");
@@ -88,7 +89,7 @@ test("a second computer becomes the same person, and search finds old messages",
   await bo.getByLabel("Message Ann").fill("hello both of you");
   await bo.getByLabel("Message Ann").press("Enter");
   for (const p of [desk, laptop]) {
-    await p.getByRole("button", { name: "Bo" }).click();
+    await p.getByRole("navigation").getByRole("button", { name: "Bo" }).click();
     await expect(p.getByText("hello both of you")).toBeVisible();
   }
 

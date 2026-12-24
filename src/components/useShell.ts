@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { WorkspaceState } from "./useWorkspace";
 import type { Prefs } from "../lib/prefs";
 import type { SidebarLayout, Level } from "../lib/personal";
-import type { MenuAt } from "./ContextMenu";
+import type { MenuAt, MenuItem } from "./ContextMenu";
+import type { IconName } from "./Icon";
 import { arrange, loadSidebar, saveSidebar, takeFirstOpenToday, threadsSince } from "../lib/personal.js";
 import { dmRooms } from "../lib/state.js";
 import { WORKSPACE_ROOM } from "../lib/events.js";
@@ -10,11 +11,16 @@ import { localDay } from "../lib/layout.js";
 import { myTimeZone } from "../lib/time.js";
 import { myThreads, nextUnread } from "../lib/threads.js";
 
-const LEVELS: { level: Level; label: string }[] = [
-  { level: "all", label: "Everything" },
-  { level: "mentions", label: "Mentions" },
-  { level: "muted", label: "Muted" }
+export const LEVELS: { level: Level; label: string; icon: IconName }[] = [
+  { level: "all", label: "Every message", icon: "bell-ring" },
+  { level: "mentions", label: "Only @mentions", icon: "bell" },
+  { level: "muted", label: "Nothing (muted)", icon: "bell-off" }
 ];
+
+/** The notification choices for a channel, as menu items. */
+export function levelItems(level: Level, onLevel: (l: Level) => void): MenuItem[] {
+  return LEVELS.map((l) => ({ label: l.label, icon: l.icon, checked: l.level === level, onPick: () => onLevel(l.level) }));
+}
 
 /** Rooms in sidebar order: starred, then channels, then DMs. */
 export function sidebarOrder(ws: WorkspaceState, layout: SidebarLayout): string[] {
@@ -86,9 +92,9 @@ export function useShell(ws: WorkspaceState, workspaceId: string, prefs: Prefs, 
       x,
       y,
       items: [
-        { label: layout.starred.includes(r) ? "Unstar" : "Star", onPick: () => toggleStar(r) },
-        { label: "Mark read", onPick: () => ws.markRead(r), disabled: !ws.isUnread(r) },
-        ...(r.startsWith("dm:") ? [] : [{ label: "Notify me about", divider: true, items: LEVELS.map((l) => ({ label: `${l.level === level ? "✓ " : ""}${l.label}`, onPick: () => ws.setLevel(r, l.level) })) }])
+        { label: layout.starred.includes(r) ? "Unstar" : "Star", icon: "star", onPick: () => toggleStar(r) },
+        { label: "Mark read", icon: "check", onPick: () => ws.markRead(r), disabled: !ws.isUnread(r) },
+        ...(r.startsWith("dm:") ? [] : [{ label: "Notify me about", icon: "bell" as const, divider: true, items: levelItems(level, (l) => ws.setLevel(r, l)) }])
       ]
     };
   };

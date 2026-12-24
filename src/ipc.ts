@@ -29,7 +29,8 @@ export interface Backend {
   loadFile(workspace: string, folder: string | null, path: string): Promise<Uint8Array | null>;
   /** Watch a folder; "folder-changed" fires with changed history paths. */
   watchFolder(folder: string | null): Promise<void>;
-  notify(title: string, body: string): Promise<void>;
+  /** A pop-up from the system. `link` is a message link: clicking the pop-up opens it (through "open-link"). */
+  notify(title: string, body: string, link?: string): Promise<void>;
   revealFolder(folder: string): Promise<void>;
   /** Open a posted file in its app, or show it in Finder/Explorer (always, for anything that could run). */
   openFile(workspace: string, folder: string | null, path: string, reveal: boolean): Promise<void>;
@@ -63,6 +64,9 @@ async function tauriBackend(): Promise<Backend> {
   const { invoke } = await import("@tauri-apps/api/core");
   const { listen } = await import("@tauri-apps/api/event");
   let notifyReady: Promise<boolean> | null = null;
+  // Who hears "open-link": a pop-up's click reaches them the same way an atrium:// link does.
+  const linkHandlers = new Set<(url: string) => void>();
+  let clicks: Promise<unknown> | null = null;
   return {
     native: true,
     deviceSecret: () => invoke("device_secret"),
@@ -86,10 +90,22 @@ async function tauriBackend(): Promise<Backend> {
     revealFolder: (folder) => invoke("reveal_folder", { folder }),
     openFile: (workspace, folder, path, reveal) => invoke("open_file", { workspace, folder, path, reveal }),
     openLink: (url) => invoke("open_link", { url }),
-    async notify(title, body) {
+    async notify(title, body, link) {
       const n = await import("@tauri-apps/plugin-notification");
       notifyReady ??= (async () => (await n.isPermissionGranted()) || (await n.requestPermission()) === "granted")();
-      if (await notifyReady) n.sendNotification({ title, body });
+      if (!(await notifyReady)) return;
+      // Clicking a pop-up brings Atrium forward on the message it's about.
+      clicks ??= n.onAction(async (a) => {
+        const url = a.notification?.extra?.link;
+        const { getCurrentWindow } = await import("@tauri-apps/api/window");
+        const w = getCurrentWindow();
+        await w.unminimize().catch(() => {});
+        await w.show().catch(() => {});
+        await w.setFocus().catch(() => {});
+        if (typeof url === "string") for (const h of linkHandlers) h(url);
+      });
+      await clicks.catch(() => {});
+      n.sendNotification({ title, body, extra: link ? { link } : undefined });
     },
     takeLink: () => invoke("take_link"),
     async dragOut(workspace, folder, path, icon) {
@@ -107,11 +123,13 @@ async function tauriBackend(): Promise<Backend> {
     pairingNotes: async () => (await invoke<{ path: string; text: string }[]>("pairing_notes")).map((f) => ({ name: f.path, text: f.text })),
     pairingNoteDone: (name) => invoke("pairing_note_done", { name }),
     on(event, handler) {
+      if (event === "open-link") linkHandlers.add(handler);
       let stop: (() => void) | null = null;
       let dead = false;
       void listen<string>(event === "folder-changed" ? "folder:changed" : event, (e) => handler(e.payload)).then((u) => (dead ? u() : (stop = u)));
       return () => {
         dead = true;
+        linkHandlers.delete(handler);
         stop?.();
       };
     }

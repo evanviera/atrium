@@ -5,6 +5,8 @@ import { displayName } from "../lib/state.js";
 import { dmPeer } from "../lib/events.js";
 import { dayLabel, clock } from "../lib/time.js";
 import { Avatar } from "./Avatar.js";
+import { EmptyState } from "./EmptyState.js";
+import { Icon } from "./Icon.js";
 
 function highlight(text: string, words: string[]) {
   if (!words.length) return text;
@@ -26,6 +28,7 @@ export function SearchView({ ws, onOpen }: { ws: WorkspaceState; onOpen(room: st
     <section className="room search-view">
       <header className="room-head">
         <div className="search-box">
+          <Icon name="search" />
           <input className="search-input" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search messages, names and files" aria-label="Search" />
           <div className="search-filters" aria-label="Filters">
             {["from:", "in:#", "has:image", "has:file", "has:link", "after:", "before:"].map((f) => (
@@ -37,11 +40,15 @@ export function SearchView({ ws, onOpen }: { ws: WorkspaceState; onOpen(room: st
         </div>
       </header>
       <div className="messages">
-        {!isEmpty(parsed) && hits.length === 0 && <p className="empty">Nothing matches “{q.trim()}”.</p>}
+        {!isEmpty(parsed) && hits.length === 0 && (
+          <EmptyState icon="search" title={`Nothing matches “${q.trim()}”`}>
+            Try fewer words, or take a filter off.
+          </EmptyState>
+        )}
         {isEmpty(parsed) && (
-          <p className="empty">
-            Search every channel and your direct messages, threads included. Narrow it with from:Name, in:#channel, has:image, has:file, has:link, after:2026-12-01 and before:2026-12-31.
-          </p>
+          <EmptyState icon="search" title="Search everything">
+            Every channel and your direct messages, threads included. The filters above narrow it down, like from:Ann or after:2026-12-01.
+          </EmptyState>
         )}
         {hits.map(({ message: m, room }) => {
           const ch = where(room);

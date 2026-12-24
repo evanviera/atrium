@@ -19,7 +19,7 @@ See [docs/plan.md](docs/plan.md) for the design and [docs/roadmap.md](docs/roadm
 | Do | How |
 | --- | --- |
 | Sign in | First launch > Sign in: your email, then the 6-digit code it gets |
-| Start or join a workspace | Start one, or sign in and pick one you were invited to. Invite links (Settings > Copy link) still work |
+| Start or join a workspace | Start one, or sign in and pick one you were invited to. Invite links (Settings > People > Copy link) still work |
 | Invite someone | Settings > People > Invite by email (admins) |
 | Remove someone | Settings > People > Remove… (admins). Everyone moves to a new key; also unshare the folder |
 | Mark up an image | Open it > Mark up. Posts in the image's thread |
@@ -27,15 +27,16 @@ See [docs/plan.md](docs/plan.md) for the design and [docs/roadmap.md](docs/roadm
 | Send | Enter. Shift+Enter for a new line. `**bold**`, `_italic_`, `` `code` ``, ```` ``` ```` blocks, links |
 | Post images | Paste, drop on the message box, or +. They post large; click to see them full size |
 | Search | ⌘F. Every channel and your DMs, threads included |
-| Use another computer | Sign in with the same email there and pick the workspace. (Or Settings > Add another computer for a link code) |
-| Mention someone | Type `@` and pick a name. They're notified (by default only DMs and mentions notify) |
+| Use another computer | Sign in with the same email there and pick the workspace. (Or Settings > You > Add another computer for a link code) |
+| Mention someone | Type `@` and pick a name. They're notified (by default only DMs and mentions notify). Click the pop-up to open the message |
 | Reply in a thread | Hover a message > ↩. Replies unfold in the channel, under the message |
 | React | Hover > ☺. Six reactions, no custom emoji |
 | Edit your last message | ↑ in an empty composer |
 | Set what the team is working on | Click the **Now** line under the channel name |
 | Catch up | Catch up in the sidebar (⇧⌘K) |
 | New channel / DM | + by Channels (⇧⌘N) / + by Direct messages (⌘N). Up to 12 channels |
-| Settings | ⌘, : name, theme, Quiet mode, notifications, invite link, shared folder |
+| See who's online | A green dot on their picture |
+| Settings | ⌘, : You, Appearance, Notifications, People, Team emoji, Limn, Workspace |
 
 ## Develop
 

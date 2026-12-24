@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ImageRef } from "../lib/images";
 import type { Mark, Markup } from "../lib/markup";
+import { pictureSize } from "../lib/images.js";
 import { MarkupOverlay } from "./MarkupOverlay.js";
 
 /** Images post large: the full file when this computer has it, the preview until then. */
@@ -22,8 +23,11 @@ function Picture({ img, marks, fit, imageUrl, onOpen, onDragOut }: { img: ImageR
         if (!onDragOut) return;
         e.preventDefault();
         onDragOut();
-      }} style={{ aspectRatio: `${img.width} / ${img.height}` }} aria-label={marks.length ? "Open marked-up image" : "Open image"}>
-      <img src={src} alt="" width={img.width} height={img.height} draggable={false} />
+      }}
+      style={{ width: pictureSize(img).width, aspectRatio: `${img.width} / ${img.height}` }}
+      aria-label={marks.length ? "Open marked-up image" : "Open image"}
+    >
+      <img src={src} alt="" draggable={false} />
       {marks.length > 0 && <MarkupOverlay marks={marks} width={img.width} height={img.height} fit={fit} />}
     </button>
   );

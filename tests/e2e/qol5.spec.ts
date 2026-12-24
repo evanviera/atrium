@@ -77,6 +77,11 @@ test("status, person card, People page and a starred channel", async ({ browser 
   await bo.getByRole("button", { name: "People" }).click();
   await expect(bo.locator(".people-row")).toHaveCount(2);
   await expect(bo.locator(".people-row").filter({ hasText: "Ann" })).toContainText("Reviewing boards");
+  // The name sits right beside the picture, clear of the Message button.
+  const row = bo.locator(".people-row").filter({ hasText: "Ann" });
+  const [pic, name, button] = await Promise.all([row.locator(".avatar"), row.locator(".people-name"), row.getByRole("button", { name: "Message" })].map((l) => l.boundingBox()));
+  expect(name!.x - (pic!.x + pic!.width)).toBeLessThan(24);
+  expect(name!.x + name!.width).toBeLessThanOrEqual(button!.x);
 
   // Star a channel: it moves to Starred at the top.
   await bo.getByRole("button", { name: "general" }).click({ button: "right" });
@@ -114,7 +119,7 @@ test("send later, mark unread, the media tab and the viewer", async ({ browser }
   await ann.getByTestId("image-input").setInputFiles("assets/icon-1024.png");
   await ann.getByLabel("Message #general").fill("again");
   await ann.getByLabel("Message #general").press("Enter");
-  await ann.getByRole("tab", { name: "Pictures and files" }).click();
+  await ann.getByRole("button", { name: "Pictures and files" }).click();
   await expect(ann.locator(".media-tile")).toHaveCount(2);
   await ann.locator(".media-tile").first().click();
   // Newest first in the grid; the arrows step through the room in order.

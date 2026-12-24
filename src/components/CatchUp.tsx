@@ -6,6 +6,7 @@ import { viaText } from "../lib/cerno.js";
 import { RichText } from "../lib/richText.js";
 import { ago } from "../lib/time.js";
 import { Avatar } from "./Avatar.js";
+import { EmptyState } from "./EmptyState.js";
 
 /** Everything you missed in one place, instead of a sidebar full of counts. */
 export function CatchUp({ ws, onOpen, greeting }: { ws: WorkspaceState; onOpen(room: string): void; greeting?: boolean }) {
@@ -42,7 +43,11 @@ export function CatchUp({ ws, onOpen, greeting }: { ws: WorkspaceState; onOpen(r
         )}
       </header>
       <div className="messages">
-        {sections.length === 0 && <p className="empty">You're all caught up.</p>}
+        {sections.length === 0 && (
+          <EmptyState icon="check" title="You're all caught up">
+            New messages, replies and mentions gather here, so you can read them in one go.
+          </EmptyState>
+        )}
         {sections.map((s) => (
           <div className="catch-section" key={s.room}>
             <div className="catch-head">

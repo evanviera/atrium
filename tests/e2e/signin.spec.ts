@@ -36,6 +36,7 @@ test("sign in with an email code, invite by email, join, and add a second comput
 
   // She invites Bo by email.
   await ann.keyboard.press("Control+,");
+  await ann.getByRole("tab", { name: "People" }).click();
   await ann.getByLabel("Invite by email").fill(boEmail);
   await ann.getByRole("button", { name: "Invite", exact: true }).click();
   await expect(ann.getByTestId("invited")).toHaveText(new RegExp(boEmail));
