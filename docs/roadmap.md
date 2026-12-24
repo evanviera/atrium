@@ -72,7 +72,7 @@ Evan, Dec 24: pop-up notifications. Design in [plan.md](plan.md#milestone-6-07-n
 - [ ] Notify from every workspace on this computer, not only the open one
 - [x] The look refresh: icons, one message box, conversation at the bottom, one-line header, livelier messages, online dots, settings in sections, empty pages ([plan.md](plan.md#the-look-refresh-07))
 - [x] Pictures no longer grow while you scroll; messages written offline always go out
-- [ ] Deploy the relay (online dots need it), then release 0.7.0
+- [x] Release 0.7.0, with a relay deploy for online dots
 
 ## Later
 
