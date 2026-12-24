@@ -13,6 +13,7 @@ test("an admin removes someone: they see nothing new, the rest move to a new key
   await expect(ann.getByTestId("message").filter({ hasText: "hi from Cy" })).toBeVisible();
 
   await ann.keyboard.press("Control+,");
+  await ann.getByRole("tab", { name: "People" }).click();
   const people = ann.getByRole("region", { name: "People" });
   await expect(people.getByTestId("member")).toHaveCount(3);
   await expect(people.getByTestId("member").filter({ hasText: "Ann" })).toContainText("Owner");

@@ -119,7 +119,7 @@ test("send later, mark unread, the media tab and the viewer", async ({ browser }
   await ann.getByTestId("image-input").setInputFiles("assets/icon-1024.png");
   await ann.getByLabel("Message #general").fill("again");
   await ann.getByLabel("Message #general").press("Enter");
-  await ann.getByRole("tab", { name: "Pictures and files" }).click();
+  await ann.getByRole("button", { name: "Pictures and files" }).click();
   await expect(ann.locator(".media-tile")).toHaveCount(2);
   await ann.locator(".media-tile").first().click();
   // Newest first in the grid; the arrows step through the room in order.

@@ -10,6 +10,7 @@ import { DEFAULT_RELAY } from "../lib/relayUrl.js";
 import type { Account, SavedWorkspace } from "../lib/account";
 import { listWorkspaces, rememberWorkspace } from "../lib/account.js";
 import { SignIn } from "./SignIn.js";
+import appIcon from "../../assets/icon.svg";
 
 interface Props {
   backend: Backend;
@@ -92,8 +93,11 @@ export function Welcome({ backend, secret, account, onAccount, known, onDone, on
   return (
     <div className="welcome">
       <form className="welcome-panel" onSubmit={(e) => void submit(e)}>
-        <h1>Atrium</h1>
-        <p className="muted">A calm place for your team to talk. Channels, threads and direct messages, and nothing else.</p>
+        <header className="welcome-head">
+          <img src={appIcon} alt="" width={64} height={64} />
+          <h1>Welcome to Atrium</h1>
+          <p className="muted">A calm place for your team to talk. Channels, threads and direct messages, and nothing else.</p>
+        </header>
         <div className="segmented" role="tablist">
           <button type="button" role="tab" aria-selected={mode === "signin"} className={mode === "signin" ? "active" : ""} onClick={() => setMode("signin")}>
             Sign in

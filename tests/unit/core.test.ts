@@ -4,7 +4,7 @@ import { dmKey, newWorkspaceKey, open, relayRoom, seal, signHello, verifyEnvelop
 import { buildView, findMentions, MAX_CHANNELS } from "../../src/lib/state";
 import { folderPath, isHistoryFile } from "../../src/lib/folder";
 import { makeInvite, parseInvite } from "../../src/lib/invite";
-import { handleMessage, MemoryStore, type Connection } from "../../relay/core";
+import { dropGone, GONE_MS, handleMessage, MemoryStore, PING, sendPresence, type Connection } from "../../relay/core";
 
 const ann = newSecret();
 const bo = newSecret();
@@ -152,6 +152,40 @@ describe("relay", () => {
     const forged = seal(signEvent({ kind: "message", room: "general", content: "x" }, bo), key, room, bo);
     await handleMessage(room, a.conn, JSON.stringify({ t: "pub", env: forged }), store, all);
     expect(a.got.at(-1)).toMatchObject({ t: "error" });
+  });
+
+  it("says who's here: on joining, on leaving, and when a computer goes quiet", async () => {
+    const room = relayRoom(newWorkspaceKey());
+    const store = new MemoryStore();
+    const a = client(ann);
+    const b = client(bo);
+    const stranger = client(cy);
+    const all = () => [a.conn, b.conn, stranger.conn];
+    const here = (c: typeof a) => (c.got.filter((m) => m.t === "here").at(-1) as { who?: string[] } | undefined)?.who;
+    const t0 = Date.now();
+    await handleMessage(room, a.conn, JSON.stringify(signHello(room, ann, a.pub, 0)), store, all, t0);
+    expect(here(a)).toEqual([a.pub]);
+    await handleMessage(room, b.conn, JSON.stringify(signHello(room, bo, b.pub, 0)), store, all, t0);
+    expect(here(a)).toEqual([a.pub, b.pub].sort());
+    // Someone connected who hasn't proved who they are is told nothing.
+    expect(stranger.got).toEqual([]);
+
+    await handleMessage(room, a.conn, PING, store, all, t0);
+    await handleMessage(room, b.conn, PING, store, all, t0);
+    expect(a.got.at(-1)).toEqual({ t: "pong" });
+    // Bo's computer sleeps without closing; Ann comes back to the window later.
+    const later = t0 + GONE_MS + 1;
+    await handleMessage(room, a.conn, PING, store, all, later);
+    await handleMessage(room, a.conn, '{"t":"who"}', store, all, later);
+    expect(here(a)).toEqual([a.pub]);
+    expect(b.got.at(-1)).toEqual({ t: "closed" });
+
+    // An app from before pings is never dropped for being quiet.
+    const old = client(bo);
+    old.conn.pubkey = old.pub;
+    expect(dropGone([old.conn], later)).toBe(false);
+    sendPresence([a.conn, old.conn]);
+    expect(here(a)).toEqual([a.pub, old.pub].sort());
   });
 
   it("refuses a hello for another room", async () => {

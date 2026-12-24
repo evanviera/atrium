@@ -20,6 +20,7 @@ async function startWorkspace(page: Page, name: string) {
 
 async function inviteFrom(page: Page): Promise<string> {
   await page.keyboard.press("Control+,");
+  await page.getByRole("tab", { name: "People" }).click();
   await page.getByRole("button", { name: "Copy link" }).click();
   const link = await page.evaluate(() => navigator.clipboard.readText());
   await page.keyboard.press("Escape");
@@ -113,5 +114,5 @@ test("channels are capped, history lands in the shared folder, catch up lists wh
   await bo.getByRole("button", { name: "Catch up" }).click();
   await expect(bo.getByRole("button", { name: "# Design reviews" })).toBeVisible();
   await bo.getByRole("button", { name: "Mark all read" }).click();
-  await expect(bo.getByText("You're all caught up.")).toBeVisible();
+  await expect(bo.getByText("You're all caught up")).toBeVisible();
 });

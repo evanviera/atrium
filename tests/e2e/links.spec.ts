@@ -26,6 +26,7 @@ test("a Limn card link shows a live preview and opens in Limn", async ({ browser
     localStorage.setItem(k("boards/board_1.json"), JSON.stringify({ name: "Launch", lists: [{ id: "todo", name: "To do" }] }));
   }, CARD);
   await bo.keyboard.press("Control+,");
+  await bo.getByRole("tab", { name: "Limn" }).click();
   await bo.getByRole("region", { name: "Limn" }).getByRole("button", { name: "Add…" }).click();
   await bo.keyboard.press("Escape");
 

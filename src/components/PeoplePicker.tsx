@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Profile } from "../lib/state";
-import { Avatar } from "./Avatar.js";
+import { AvatarOnline } from "./Avatar.js";
 import { Dialog } from "./Dialog.js";
 
 export function PeoplePicker({ people, me, onPick, onClose }: { people: Profile[]; me: string; onPick(pubkey: string): void; onClose(): void }) {
@@ -14,7 +14,7 @@ export function PeoplePicker({ people, me, onPick, onClose }: { people: Profile[
           {list.map((p) => (
             <li key={p.pubkey}>
               <button onClick={() => onPick(p.pubkey)}>
-                <Avatar name={p.name} pubkey={p.pubkey} small />
+                <AvatarOnline name={p.name} pubkey={p.pubkey} small />
                 <span>{p.pubkey === me ? `${p.name} (you)` : p.name}</span>
               </button>
             </li>

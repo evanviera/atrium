@@ -67,6 +67,30 @@ kbd {
   color: var(--ui-text-faint);
 }
 
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.icon {
+  flex: 0 0 auto;
+  width: var(--ui-size-icon);
+  height: var(--ui-size-icon);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon.filled {
+  fill: currentColor;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -115,19 +139,29 @@ kbd {
 .icon-btn {
   display: inline-grid;
   place-items: center;
+  flex: 0 0 auto;
   width: var(--ui-size-control-sm);
   height: var(--ui-size-control-sm);
-  color: var(--chrome-muted);
+  padding: 0;
+  color: var(--ui-text-muted);
   background: transparent;
   border: 0;
   border-radius: var(--ui-radius-sm);
   cursor: pointer;
+  transition: background var(--ui-duration-fast), color var(--ui-duration-fast);
 }
 
 .icon-btn:hover,
 .icon-btn[aria-pressed="true"] {
-  color: var(--chrome-text);
-  background: var(--chrome-hover);
+  color: var(--ui-text-strong);
+  background: var(--ui-surface-hover);
+}
+
+.icon-btn:disabled {
+  color: var(--ui-text-faint);
+  background: transparent;
+  cursor: default;
+  opacity: 0.5;
 }
 
 .btn:disabled {
@@ -152,6 +186,22 @@ input:not([type="checkbox"]):not([type="radio"]) {
 input:not([type="checkbox"]):not([type="radio"]) {
   height: var(--ui-size-control);
   padding: 0 var(--ui-space-5);
+}
+
+select {
+  height: var(--ui-size-control);
+  padding: 0 28px 0 var(--ui-space-5);
+  color: var(--ui-text-strong);
+  background: var(--ui-input);
+  /* Two strokes make the chevron, so it follows the theme. */
+  background-image: linear-gradient(45deg, transparent 50%, var(--ui-text-muted) 50%), linear-gradient(-45deg, transparent 50%, var(--ui-text-muted) 50%);
+  background-repeat: no-repeat;
+  background-position: right 15px center, right 11px center;
+  background-size: 4px 4px;
+  border: 1px solid var(--ui-border-soft);
+  border-radius: var(--ui-radius-sm);
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 input::placeholder,
@@ -245,4 +295,73 @@ pre {
 
 .folder-path {
   color: var(--ui-text-strong);
+}
+
+/* Nothing here yet (EmptyState), and the start of a room (RoomStart). */
+.empty-state {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--ui-space-4);
+  max-width: 400px;
+  min-height: 60%;
+  margin: 0 auto;
+  padding: var(--ui-space-7);
+  text-align: center;
+}
+
+.empty-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  color: var(--ui-text-muted);
+  background: var(--ui-surface-3);
+  border-radius: var(--ui-radius-lg);
+}
+
+.empty-icon .icon {
+  width: 24px;
+  height: 24px;
+  stroke-width: 1.75;
+}
+
+.empty-title {
+  margin: var(--ui-space-3) 0 0;
+  color: var(--ui-text-strong);
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.empty-help {
+  margin: 0;
+  color: var(--ui-text-muted);
+}
+
+.empty-state .btn,
+.room-start .btn {
+  margin-top: var(--ui-space-4);
+}
+
+.room-start {
+  display: grid;
+  justify-items: start;
+  gap: var(--ui-space-2);
+  max-width: 560px;
+  padding: var(--ui-space-7) var(--ui-space-7) var(--ui-space-5);
+}
+
+.room-start > .avatar {
+  width: 48px;
+  height: 48px;
+  font-size: var(--ui-text-lg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
 }

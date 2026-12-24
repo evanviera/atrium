@@ -69,7 +69,14 @@ WebSocket at `/room/<32 hex>`. Client to relay:
 
 - `{"t":"hello","room","pubkey","at","after","sig"}`: signed with the device key, at most 5 minutes old. `after` is the last sequence number this device saw.
 - `{"t":"pub","env":Envelope}`
+- `{"t":"ping"}` every 45 seconds, once the relay has sent `here`. Cloudflare
+  answers `{"t":"pong"}` without waking the room.
+- `{"t":"who"}` when someone comes back to their window: the relay drops
+  connections that stopped pinging (2.5 minutes) and sends `here` if any were.
 
 Relay to client: `{"t":"env","seq","env"}` (buffered ones first), then
 `{"t":"ready","seq"}`; `{"t":"ok","id","seq"}` after a publish;
-`{"t":"error","msg"}`.
+`{"t":"error","msg"}`. `{"t":"here","who":[pubkey…]}` when someone connects or
+leaves: the keys connected to this room right now, for the online dots. It's
+never stored, and it tells the relay nothing it doesn't already know. An app
+on an older relay never gets one and shows no dots.

@@ -70,7 +70,9 @@ Evan, Dec 24: pop-up notifications. Design in [plan.md](plan.md#milestone-6-07-n
 - [x] Send a test, in Settings
 - [ ] Try on a real Mac and on Windows: the pop-up, the click, closing the window, an hour in the background
 - [ ] Notify from every workspace on this computer, not only the open one
-- [ ] The look refresh, once Evan has picked from the suggestions
+- [x] The look refresh: icons, one message box, conversation at the bottom, one-line header, livelier messages, online dots, settings in sections, empty pages ([plan.md](plan.md#the-look-refresh-07))
+- [x] Pictures no longer grow while you scroll; messages written offline always go out
+- [ ] Deploy the relay (online dots need it), then release 0.7.0
 
 ## Later
 

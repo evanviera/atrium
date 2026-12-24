@@ -18,13 +18,6 @@
   border-right: 1px solid var(--chrome-border);
 }
 
-.sidebar-head {
-  display: flex;
-  align-items: center;
-  gap: var(--ui-space-4);
-  padding: var(--ui-space-3) var(--ui-space-3) var(--ui-space-6);
-}
-
 .workspace-mark {
   display: grid;
   place-items: center;
@@ -39,8 +32,28 @@
   border-radius: var(--ui-radius-sm);
 }
 
-.workspace-name,
+/* The workspace's name opens a menu: switch, add one, invite, settings. */
 .workspace-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-4);
+  width: 100%;
+  margin-bottom: var(--ui-space-5);
+  padding: var(--ui-space-3);
+  color: var(--chrome-muted);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  cursor: pointer;
+  transition: background var(--ui-duration-fast);
+}
+
+.workspace-switch .icon {
+  margin-left: auto;
+}
+
+.workspace-name {
   min-width: 0;
   overflow: hidden;
   color: var(--ui-text-strong);
@@ -52,16 +65,6 @@
 
 :root[data-theme="light"] .workspace-name {
   color: #f2f2f2;
-}
-
-.workspace-switch {
-  flex: 1;
-  height: 28px;
-  padding: 0 var(--ui-space-2);
-  color: var(--chrome-text);
-  background: transparent;
-  border: 0;
-  border-radius: var(--ui-radius-sm);
 }
 
 .workspace-switch:hover {
@@ -83,12 +86,12 @@
 }
 
 .nav-add {
-  width: 22px;
-  height: 22px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
   padding: 0;
   color: var(--chrome-muted);
-  font-size: var(--ui-text-lg);
-  line-height: 1;
   background: transparent;
   border: 0;
   border-radius: var(--ui-radius-sm);
@@ -105,7 +108,7 @@
   align-items: center;
   gap: var(--ui-space-4);
   width: 100%;
-  min-height: 30px;
+  min-height: 32px;
   padding: 0 var(--ui-space-4);
   color: var(--chrome-muted);
   text-align: left;
@@ -140,10 +143,10 @@
   opacity: 0.55;
 }
 
-.nav-glyph {
-  width: 16px;
-  color: var(--chrome-muted);
-  text-align: center;
+/* Icons and small pictures share one column, so the names line up. */
+.nav-item > .icon {
+  box-sizing: content-box;
+  padding: 0 4px;
 }
 
 .nav-label {
@@ -175,21 +178,54 @@
   padding: 0 var(--ui-space-4);
   color: var(--chrome-muted);
   font-size: var(--ui-text-xs);
+  text-align: left;
+  background: transparent;
+  border: 0;
 }
 
-.status-dot {
-  width: var(--ui-size-dot);
-  height: var(--ui-size-dot);
-  background: var(--ui-text-faint);
+button.sidebar-note {
+  cursor: pointer;
+}
+
+button.sidebar-note:hover {
+  color: var(--chrome-text);
+  text-decoration: underline;
+}
+
+/* A green dot on a picture: they have Atrium open. */
+.avatar-wrap {
+  position: relative;
+  display: inline-grid;
+  flex: 0 0 auto;
+}
+
+.online-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  box-sizing: content-box;
+  width: 8px;
+  height: 8px;
+  background: var(--ui-success);
+  border: 2px solid var(--dot-ring, var(--ui-surface-1));
   border-radius: var(--ui-radius-pill);
 }
 
-.status-dot.live {
-  background: var(--ui-success);
+.online-dot.connecting {
+  background: var(--ui-text-faint);
 }
 
-.status-dot.offline {
+.online-dot.offline {
   background: var(--ui-warning);
+}
+
+.sidebar {
+  --dot-ring: var(--ui-chrome);
+}
+
+.dialog,
+.person-card {
+  --dot-ring: var(--ui-surface-raised);
 }
 
 .avatar {
@@ -211,9 +247,8 @@ img.avatar {
 }
 
 .avatar.small {
-  width: 20px;
-  height: 20px;
-  font-size: var(--ui-text-xs);
+  width: var(--ui-size-avatar-small);
+  height: var(--ui-size-avatar-small);
 }
 
 .main {
@@ -239,12 +274,4 @@ img.avatar {
   border-radius: var(--ui-radius-lg);
   box-shadow: var(--ui-shadow);
   transform: translateX(-50%);
-}
-
-.removed-notice {
-  align-content: center;
-  gap: var(--ui-space-5);
-  max-width: 420px;
-  margin: 0 auto;
-  text-align: center;
 }

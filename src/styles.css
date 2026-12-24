@@ -3,9 +3,11 @@
 @import "./styles/base.css";
 @import "./styles/shell.css";
 @import "./styles/room.css";
+@import "./styles/composer.css";
 @import "./styles/views.css";
 @import "./styles/panels.css";
 @import "./styles/dialogs.css";
+@import "./styles/settings.css";
 @import "./styles/images.css";
 @import "./styles/links.css";
 @import "./styles/emoji.css";

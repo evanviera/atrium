@@ -28,8 +28,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--ui-space-4);
-  min-height: 64px;
-  padding: var(--ui-space-5) var(--ui-space-5) var(--ui-space-4) var(--ui-space-6);
+  min-height: 56px;
+  padding: 0 var(--ui-space-5) 0 var(--ui-space-6);
   border-bottom: 1px solid var(--ui-border-soft);
   -webkit-app-region: drag;
 }
@@ -38,10 +38,17 @@
   -webkit-app-region: no-drag;
 }
 
+.thread-panel-head > div {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ui-space-4);
+  min-width: 0;
+}
+
 .thread-panel-head h2 {
   margin: 0;
   color: var(--ui-text-strong);
-  font-size: var(--ui-text-base);
+  font-size: var(--ui-text-lg);
   font-weight: var(--ui-weight-semibold);
 }
 
@@ -86,72 +93,6 @@
   margin: var(--ui-space-3) var(--ui-space-6) var(--ui-space-6);
 }
 
-/* Header: star, Messages | Pictures and files, notification level. */
-.room-title h1 {
-  display: flex;
-  align-items: center;
-  gap: var(--ui-space-3);
-}
-
-.star-btn {
-  padding: 0 var(--ui-space-2);
-  color: var(--ui-text-faint);
-  font-size: var(--ui-text-base);
-  line-height: 1;
-  background: transparent;
-  border: 0;
-  border-radius: var(--ui-radius-sm);
-  cursor: pointer;
-}
-
-.star-btn:hover,
-.star-btn.on {
-  color: var(--ui-text-strong);
-}
-
-.room-purpose.static {
-  cursor: default;
-}
-
-.room-tools {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--ui-space-4);
-  -webkit-app-region: no-drag;
-}
-
-.segmented {
-  display: inline-flex;
-  padding: 2px;
-  background: var(--ui-surface-3);
-  border-radius: var(--ui-radius-sm);
-}
-
-.segmented button {
-  height: 24px;
-  padding: 0 var(--ui-space-4);
-  color: var(--ui-text-muted);
-  font-size: var(--ui-text-sm);
-  font-weight: var(--ui-weight-medium);
-  white-space: nowrap;
-  background: transparent;
-  border: 0;
-  border-radius: var(--ui-radius-sm);
-  cursor: pointer;
-}
-
-.segmented button.on {
-  color: var(--ui-text-strong);
-  background: var(--ui-surface-1);
-}
-
-.level-select {
-  height: 28px;
-  padding: 0 var(--ui-space-3);
-  font-size: var(--ui-text-sm);
-}
-
 /* Drop anywhere in a room to attach. */
 .drop-hint {
   position: absolute;
@@ -190,6 +131,10 @@
 }
 
 /* Pictures and files */
+.media-back {
+  margin: 0 0 var(--ui-space-5) calc(-1 * var(--ui-space-4));
+}
+
 .media-view {
   padding: var(--ui-space-5) var(--ui-space-7);
 }
@@ -327,12 +272,6 @@
   font-size: var(--ui-text-xs);
 }
 
-.thread-toggle.new {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ui-space-3);
-}
-
 /* A fixed 16:9 box, so the conversation doesn't move when the video loads. */
 .video {
   position: relative;
@@ -352,17 +291,13 @@
   height: 100%;
 }
 
-.later-btn {
-  font-size: var(--ui-text-base);
-}
-
-/* Sidebar: status dot on people, dragging channels into order. */
+/* Sidebar: someone's status after their name, dragging channels into order. */
 .nav-status {
-  flex: 0 0 auto;
-  width: 7px;
-  height: 7px;
-  border: 1.5px solid var(--ui-text-muted);
-  border-radius: var(--ui-radius-pill);
+  margin-left: var(--ui-space-4);
+  color: var(--chrome-muted);
+  font-size: var(--ui-text-xs);
+  font-weight: var(--ui-weight-regular);
+  opacity: 0.8;
 }
 
 .drop-before {
@@ -384,7 +319,8 @@
   padding-top: 0;
 }
 
-:root[data-density="compact"] .message .avatar {
+:root[data-density="compact"] .message > .message-gutter .avatar,
+:root[data-density="compact"] .thread-faces .avatar {
   width: var(--ui-size-avatar-small);
   height: var(--ui-size-avatar-small);
 }

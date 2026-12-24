@@ -1,0 +1,126 @@
+/* The message box: one bordered box holding pending files, the text and its tools. */
+.composer {
+  position: relative;
+  flex: 0 0 auto;
+  margin: 0 var(--ui-space-7) var(--ui-space-6);
+}
+
+.message .composer {
+  margin: var(--ui-space-3) 0;
+}
+
+.composer-box {
+  background: var(--ui-input);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-lg);
+  cursor: text;
+  transition: border-color var(--ui-duration-fast), box-shadow var(--ui-duration-fast);
+}
+
+.composer-box:focus-within {
+  border-color: var(--ui-accent-border);
+}
+
+.composer.dragging .composer-box {
+  border-color: var(--ui-accent);
+}
+
+.composer textarea {
+  display: block;
+  width: 100%;
+  padding: var(--ui-space-5) var(--ui-space-5) var(--ui-space-2);
+  line-height: var(--ui-leading-ui);
+  resize: none;
+  background: transparent;
+  border: 0;
+  border-radius: var(--ui-radius-lg);
+}
+
+/* The box around it shows the focus. */
+.composer textarea:focus-visible {
+  box-shadow: none;
+}
+
+.composer-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  padding: var(--ui-space-2);
+}
+
+.composer-bar.editing {
+  justify-content: flex-end;
+  gap: var(--ui-space-3);
+}
+
+.send-btn {
+  margin-left: auto;
+}
+
+/* Something to send: this is the next action. */
+.send-btn:not(:disabled) {
+  color: var(--ui-on-accent);
+  background: var(--ui-accent);
+}
+
+.send-btn:not(:disabled):hover {
+  color: var(--ui-on-accent);
+  background: var(--ui-accent-hover);
+}
+
+.composer.compact textarea {
+  padding-top: var(--ui-space-4);
+}
+
+.composer.compact .icon-btn {
+  width: 28px;
+  height: 28px;
+}
+
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-4);
+  padding: var(--ui-space-5) var(--ui-space-5) 0;
+}
+
+.attachment {
+  position: relative;
+  width: 72px;
+  height: 72px;
+}
+
+.attachment img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border: 1px solid var(--ui-border-soft);
+  border-radius: var(--ui-radius-sm);
+}
+
+.attachment-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  color: var(--ui-text-strong);
+  background: var(--ui-surface-raised);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-pill);
+  cursor: pointer;
+}
+
+.attachment-remove .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.composer-note {
+  margin: 0 0 var(--ui-space-3);
+  color: var(--ui-warning);
+  font-size: var(--ui-text-sm);
+}

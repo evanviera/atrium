@@ -1,0 +1,195 @@
+/* Settings: the list of sections and the one that's open. */
+.settings-dialog {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(780px, calc(100vw - 32px));
+  height: min(620px, calc(100vh - 64px));
+  overflow: hidden;
+}
+
+.settings-dialog > .dialog-head {
+  padding-bottom: var(--ui-space-5);
+  border-bottom: 1px solid var(--ui-border-soft);
+}
+
+.settings-split {
+  display: grid;
+  grid-template-columns: 184px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-1);
+  padding: var(--ui-space-5);
+  overflow-y: auto;
+  border-right: 1px solid var(--ui-border-soft);
+}
+
+.settings-tab {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-5);
+  min-height: 32px;
+  padding: 0 var(--ui-space-4);
+  color: var(--ui-text-muted);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: var(--ui-radius-sm);
+  cursor: pointer;
+  transition: background var(--ui-duration-fast), color var(--ui-duration-fast);
+}
+
+.settings-tab:hover {
+  color: var(--ui-text-strong);
+  background: var(--ui-surface-hover);
+}
+
+.settings-tab.active {
+  color: var(--ui-text-strong);
+  background: var(--ui-surface-hover);
+}
+
+.settings-nav .version {
+  margin: auto 0 0;
+  padding: var(--ui-space-5) var(--ui-space-4) 0;
+  color: var(--ui-text-faint);
+  font-size: var(--ui-text-xs);
+}
+
+.settings {
+  padding: var(--ui-space-6) var(--ui-space-7) var(--ui-space-7);
+  overflow-y: auto;
+}
+
+.settings section > .btn {
+  justify-self: start;
+}
+
+.settings .folder-row > span {
+  white-space: normal;
+}
+
+.settings p {
+  margin: 0;
+}
+
+.settings section {
+  display: grid;
+  gap: var(--ui-space-6);
+}
+
+@media (max-width: 640px) {
+  .settings-split {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .settings-nav {
+    flex-flow: row wrap;
+    border-right: 0;
+    border-bottom: 1px solid var(--ui-border-soft);
+  }
+
+  .settings-nav .version {
+    display: none;
+  }
+}
+
+.settings h3 {
+  margin: 0;
+  color: var(--ui-text-strong);
+  font-size: var(--ui-text-lg);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.invite {
+  color: var(--ui-text-muted);
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--ui-space-4);
+}
+
+.theme-swatch {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-4);
+  height: 36px;
+  padding: 0 var(--ui-space-4);
+  color: var(--ui-text);
+  font-size: var(--ui-text-sm);
+  background: var(--ui-surface-2);
+  border: 1px solid var(--ui-border-soft);
+  border-radius: var(--ui-radius-sm);
+  cursor: pointer;
+}
+
+.theme-swatch.active {
+  color: var(--ui-text-strong);
+  border-color: var(--ui-accent);
+}
+
+.swatch {
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-pill);
+}
+
+/* Swatches preview each theme's canvas color (from tokens.css). */
+.t-dark .swatch { background: #151515; } /* brand-ignore: theme preview */
+.t-graphite .swatch { background: #38393d; } /* brand-ignore: theme preview */
+.t-storm .swatch { background: #36404c; } /* brand-ignore: theme preview */
+.t-ash .swatch { background: #b3b7bc; } /* brand-ignore: theme preview */
+.t-fog .swatch { background: #b2bcc8; } /* brand-ignore: theme preview */
+.t-light .swatch { background: #f0f1f2; } /* brand-ignore: theme preview */
+
+/* Settings > People and Your computers */
+.member-list {
+  display: grid;
+  gap: var(--ui-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.member-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-4);
+  min-height: 32px;
+}
+
+.member-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ui-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.member-actions {
+  display: flex;
+  gap: var(--ui-space-2);
+}
+
+.quiet-hours {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-4);
+  margin: var(--ui-space-2) 0 var(--ui-space-3) var(--ui-space-7);
+}
+
+.quiet-hours input[type="time"] {
+  width: auto;
+  height: 28px;
+}
+
+.pic-row > .avatar {
+  flex: none;
+}

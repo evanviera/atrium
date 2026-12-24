@@ -26,6 +26,8 @@ import { messageMenu } from "./messageMenu.js";
 import { ThreadPanel } from "./ThreadPanel.js";
 import { allMessages, MediaView } from "./MediaView.js";
 import { DayDivider } from "./DayDivider.js";
+import { Icon } from "./Icon.js";
+import { RoomStart } from "./RoomStart.js";
 import { ScheduledBar } from "./SendLater.js";
 import { useRoomScroll } from "./useRoomScroll.js";
 
@@ -42,10 +44,12 @@ interface Props {
   threadsInline?: boolean;
   starred?: boolean;
   onStar?(): void;
+  /** Open the invite link in Settings. */
+  onInvite(): void;
 }
 
 /** A channel or DM: header, the "now" line, messages, the thread panel, and the composer. */
-export function RoomView({ ws, room, channel, people, title, focus, linkTools, threadsInline = false, starred, onStar }: Props) {
+export function RoomView({ ws, room, channel, people, title, focus, linkTools, threadsInline = false, starred, onStar, onInvite }: Props) {
   const { view, me, publish } = ws;
   const messages = view.rooms.get(room) ?? [];
   const { listRef, stuck, newHidden, jumpToNew, show } = useRoomScroll(ws.id, room, !!focus);
@@ -57,7 +61,8 @@ export function RoomView({ ws, room, channel, people, title, focus, linkTools, t
   const [viewer, setViewer] = useState<{ shots: Shot[]; start: number } | null>(null);
   const [menu, setMenu] = useState<MenuAt | null>(null);
   const [deleteAsk, setDeleteAsk] = useState<string | null>(null);
-  const [tab, setTab] = useState<"messages" | "media">("messages");
+  const [media, setMedia] = useState(false);
+  const [editingNow, setEditingNow] = useState(false);
   const [dropped, setDropped] = useState<{ files: File[]; n: number } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [quoteN, setQuoteN] = useState(0);
@@ -84,7 +89,7 @@ export function RoomView({ ws, room, channel, people, title, focus, linkTools, t
   useEffect(() => {
     if (!focus) return;
     const parent = focus.threadOf ?? threadOf(view, room, focus.id);
-    setTab("messages");
+    setMedia(false);
     if (parent) toggleThread(parent, true);
     show(parent && !threadsInline ? parent : focus.id);
     if (parent && !threadsInline) requestAnimationFrame(() => document.querySelector(`.thread-panel [data-id="${focus.id}"]`)?.scrollIntoView({ block: "center" }));
@@ -193,7 +198,7 @@ export function RoomView({ ws, room, channel, people, title, focus, linkTools, t
   };
   const goTo = (id: string) => {
     setViewer(null);
-    setTab("messages");
+    setMedia(false);
     const parent = threadOf(view, room, id);
     if (parent) toggleThread(parent, true);
     requestAnimationFrame(() => show(parent && !threadsInline ? parent : id));
@@ -238,7 +243,6 @@ export function RoomView({ ws, room, channel, people, title, focus, linkTools, t
     onReact: react,
     saved: ws.saved,
     onSave: (msg: Message) => ws.toggleSaved(room, msg.id),
-    onCopyLink: copyLink,
     onOpenFile: ws.openFile,
     onOpenImage: openImage,
     onDragOut: ws.dragOut,
@@ -286,24 +290,26 @@ export function RoomView({ ws, room, channel, people, title, focus, linkTools, t
           level={ws.levels[room] ?? "mentions"}
           onLevel={(l) => ws.setLevel(room, l)}
           onDescribe={describe}
-          tab={tab}
-          onTab={setTab}
+          media={media}
+          onMedia={setMedia}
           starred={starred}
           onStar={onStar}
-          status={peer ? view.profiles.get(peer) : undefined}
+          onNow={channel && !media && !editingNow && !view.now.get(room)?.text ? () => setEditingNow(true) : undefined}
+          peer={peer ? view.profiles.get(peer) : undefined}
         />
-        {channel && tab === "messages" && <NowLine now={view.now.get(room)} view={view} onSet={(text) => void publish({ kind: "now", room, content: text })} />}
-        {tab === "media" ? (
-          <MediaView view={view} messages={messages} onOpenImage={openImage} onOpenFile={ws.openFile} onGoTo={(m) => goTo(m.id)} onDragOut={ws.dragOut} />
+        {channel && !media && <NowLine now={view.now.get(room)} view={view} editing={editingNow} onEditing={setEditingNow} onSet={(text) => void publish({ kind: "now", room, content: text })} />}
+        {media ? (
+          <MediaView view={view} messages={messages} onOpenImage={openImage} onOpenFile={ws.openFile} onGoTo={(m) => goTo(m.id)} onDragOut={ws.dragOut} onBack={() => setMedia(false)} />
         ) : (
           <div className="messages-wrap">
             {newHidden && (
               <button className="btn small jump-new" onClick={jumpToNew}>
-                New since you left ↑
+                <Icon name="arrow" />
+                New since you left
               </button>
             )}
-            <div className="messages" ref={listRef} role="log" aria-live="polite" aria-label={`Messages in ${title}`}>
-              {messages.length === 0 && <p className="empty">{channel ? `This is the start of #${channel.name}. Say hello, or drop in a picture to get things going.` : "This is the start of your conversation. Only the two of you see it."}</p>}
+            <div className="messages room-log" ref={listRef} role="log" aria-live="polite" aria-label={`Messages in ${title}`}>
+              <RoomStart channel={channel} peer={peer} me={me} name={title} alone={people.length < 2} onInvite={onInvite} />
               {messages.map((m, i) => {
                 const prev = messages[i - 1];
                 const newDay = !prev || !sameDay(prev.at, m.at);

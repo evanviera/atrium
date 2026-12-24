@@ -11,6 +11,7 @@ import { Composer } from "./Composer.js";
 import { MessageImages } from "./MessageImages.js";
 import { MessageFiles } from "./MessageFiles.js";
 import { Emoji } from "./Emoji.js";
+import { Icon } from "./Icon.js";
 import { EmojiPicker } from "./EmojiPicker.js";
 import type { FormeLinkTools } from "./LinkPreviews";
 import { LinkPreviews } from "./LinkPreviews.js";
@@ -33,7 +34,7 @@ interface Props {
   threadNew?: boolean;
   /** Reply quoting the words selected in this message. */
   onQuote?(m: Message, words: string): void;
-  /** Right-click, or the ⋯ button: the message's menu. */
+  /** Right-click, or the More button: the message's menu. */
   onMenu?(m: Message, x: number, y: number): void;
   /** Not confirmed by the relay yet: "sending", or "stuck" while offline. */
   sending?(m: Message): "sending" | "stuck" | null;
@@ -57,7 +58,6 @@ interface Props {
   replyDraft?: string;
   saved?: { id: string }[];
   onSave?(m: Message): void;
-  onCopyLink?(m: Message): void;
   onOpenFile?(path: string, reveal?: boolean): void;
 }
 
@@ -71,7 +71,6 @@ export function MessageItem(props: Props) {
   // The room can ask for the confirm too (Delete in the right-click menu).
   const confirmDelete = props.deleteAsk !== undefined ? props.deleteAsk === m.id : localConfirm;
   const setConfirmDelete = (v: boolean) => (props.onAskDelete ? props.onAskDelete(v ? m.id : null) : setLocalConfirm(v));
-  const [copied, setCopied] = useState(false);
   const isSaved = !!props.saved?.some((x) => x.id === m.id);
   const name = displayName(view, m.author);
   const mine = m.author === me;
@@ -180,9 +179,14 @@ export function MessageItem(props: Props) {
         )}
         {!isReply && live.length > 0 && onToggleThread && (
           <button className={`thread-toggle${props.threadNew ? " new" : ""}`} onClick={onToggleThread} aria-expanded={threadOpen}>
-            {props.threadNew && <span className="unread-dot" aria-label="New replies" />}
+            <span className="thread-faces">
+              {[...new Set(live.map((r) => r.author))].slice(-3).map((p) => (
+                <Avatar key={p} name={displayName(view, p)} pubkey={p} small />
+              ))}
+            </span>
             {threadOpen && inline ? "Hide replies" : `${live.length} ${live.length === 1 ? "reply" : "replies"}`}
-            {!(threadOpen && inline) && <span className="muted"> · last {ago(live[live.length - 1].at)}</span>}
+            {!(threadOpen && inline) && <span className="thread-last">Last {ago(live[live.length - 1].at)}</span>}
+            {props.threadNew && <span className="unread-dot" aria-label="New replies" />}
           </button>
         )}
         {!isReply && inline && threadOpen && (
@@ -199,7 +203,7 @@ export function MessageItem(props: Props) {
       {!m.deleted && editing !== m.id && (
         <div className="message-actions" role="toolbar" aria-label="Message actions">
           <button className="icon-btn" onClick={() => setPicker((v) => (v ? false : "quick"))} aria-label="React" title="React">
-            ☺
+            <Icon name="smile" />
           </button>
           {!isReply && (
             <button
@@ -217,49 +221,30 @@ export function MessageItem(props: Props) {
               aria-label="Reply in thread"
               title="Reply (select words first to quote them)"
             >
-              ↩
+              <Icon name="reply" />
             </button>
           )}
           {props.onSave && (
-            <button className={`icon-btn${isSaved ? " on" : ""}`} onClick={() => props.onSave!(m)} aria-label={isSaved ? "Remove from saved" : "Save for later"} title={isSaved ? "Saved" : "Save for later"} aria-pressed={isSaved}>
-              {isSaved ? "▪" : "▫"}
-            </button>
-          )}
-          {props.onCopyLink && (
-            <button
-              className="icon-btn"
-              onClick={() => {
-                props.onCopyLink!(m);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              }}
-              aria-label="Copy link"
-              title={copied ? "Link copied" : "Copy link"}
-            >
-              {copied ? "✓" : "⧉"}
+            <button className="icon-btn" onClick={() => props.onSave!(m)} aria-label={isSaved ? "Remove from saved" : "Save for later"} title={isSaved ? "Saved" : "Save for later"} aria-pressed={isSaved}>
+              <Icon name="bookmark" filled={isSaved} />
             </button>
           )}
           {mine && !m.via && (
             <button className="icon-btn" onClick={() => onEdit(m.id)} aria-label="Edit" title="Edit">
-              ✎
-            </button>
-          )}
-          {mine && (
-            <button className="icon-btn" onClick={() => setConfirmDelete(true)} aria-label="Delete" title="Delete">
-              ×
+              <Icon name="edit" />
             </button>
           )}
           {props.onMenu && (
             <button
               className="icon-btn"
               aria-label="More"
-              title="More"
+              title="Copy link, remind me and more"
               onClick={(e) => {
                 const r = e.currentTarget.getBoundingClientRect();
                 props.onMenu!(m, r.left, r.bottom + 4);
               }}
             >
-              ⋯
+              <Icon name="more" />
             </button>
           )}
           {picker === "quick" && (
@@ -277,7 +262,7 @@ export function MessageItem(props: Props) {
                 </button>
               ))}
               <button role="menuitem" className="more-emoji" aria-label="More emoji" title="More emoji" onClick={() => setPicker("all")}>
-                +
+                <Icon name="plus" />
               </button>
             </div>
           )}

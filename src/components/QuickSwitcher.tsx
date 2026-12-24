@@ -2,8 +2,9 @@ import { useMemo, useState } from "react";
 import type { WorkspaceState } from "./useWorkspace";
 import { dmPeer, dmRoom } from "../lib/events.js";
 import { displayName, dmRooms } from "../lib/state.js";
-import { Avatar } from "./Avatar.js";
+import { AvatarOnline } from "./Avatar.js";
 import { Dialog } from "./Dialog.js";
+import { Icon } from "./Icon.js";
 
 interface Item {
   room: string;
@@ -56,10 +57,10 @@ export function QuickSwitcher({ ws, onPick, onClose }: { ws: WorkspaceState; onP
             <li key={i.room}>
               <button className={k === at ? "active" : ""} role="option" aria-selected={k === at} onClick={() => onPick(i.room)} onMouseMove={() => setPick(k)}>
                 {i.person ? (
-                  <Avatar name={displayName(view, i.person)} pubkey={i.person} small />
+                  <AvatarOnline name={displayName(view, i.person)} pubkey={i.person} small />
                 ) : (
                   <span className="switch-glyph" aria-hidden>
-                    #
+                    <Icon name="hash" />
                   </span>
                 )}
                 <span>{i.label}</span>

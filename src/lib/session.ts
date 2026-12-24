@@ -21,6 +21,11 @@ import { buildView, personOf } from "./state.js";
 //   app works before the folder has synced (or without a folder at all).
 // - Changes to teammates' files in the folder are read as they sync in.
 
+/** How often to ping the relay, and how long to wait for its answer. */
+const PING_MS = 45_000;
+const PONG_MS = 10_000;
+const CONNECT_MS = 20_000;
+
 export type RelayStatus = "connecting" | "live" | "offline";
 
 export interface Arrival {
@@ -36,15 +41,18 @@ export class Session {
   readonly events = new Map<string, AtriumEvent>();
   view: WorkspaceView = buildView([]);
   status: RelayStatus = "connecting";
+  /** Devices connected to the relay right now; empty on a relay that doesn't say. */
+  here: ReadonlySet<string> = new Set();
   private listeners = new Set<Listener>();
   private socket: WebSocket | null = null;
-  private outbox: Envelope[] = [];
   /** Your events the relay hasn't confirmed yet: event id -> envelopes still out. */
   readonly pending = new Map<string, number>();
   private envEvent = new Map<string, string>();
   private retry = 0;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private stopped = false;
+  private pingTimer: ReturnType<typeof setInterval> | null = null;
+  private pongTimer: ReturnType<typeof setTimeout> | null = null;
   private ready = false;
   private stopWatch: (() => void) | null = null;
   private stopPages: (() => void) | null = null;
@@ -212,14 +220,31 @@ export class Session {
         console.warn("Couldn't write to the shared folder", e);
       }
     }
-    const envs = this.sealFor(event);
-    if (envs.length) {
-      this.pending.set(event.id, envs.length);
-      for (const env of envs) this.envEvent.set(env.id, event.id);
-      this.emit(null);
-    }
-    for (const env of envs) this.send(env);
+    this.send(event);
     return event;
+  }
+
+  /** Seal an event and hand it to the relay. Until the relay confirms it, it
+   *  stays in `pending` and goes again on the next connection. */
+  private send(event: AtriumEvent) {
+    const envs = this.sealFor(event);
+    if (!envs.length) return;
+    this.pending.set(event.id, envs.length);
+    for (const env of envs) this.envEvent.set(env.id, event.id);
+    this.emit(null);
+    if (!this.socket || !this.ready || this.socket.readyState !== WebSocket.OPEN) return;
+    for (const env of envs) this.socket.send(JSON.stringify({ t: "pub", env }));
+  }
+
+  /** Connected again: send what the relay never confirmed. Sealed afresh,
+   *  since the relay refuses an envelope more than 10 minutes old; anyone who
+   *  got the first copy skips the second (same event). */
+  private sendPending() {
+    this.envEvent.clear();
+    for (const id of [...this.pending.keys()]) {
+      const event = this.events.get(id);
+      if (event) this.send(event);
+    }
   }
 
   /** Channel events: one envelope for everyone. DMs: one per device of the
@@ -245,11 +270,6 @@ export class Session {
     return event && !isDm(event.room) ? event : null;
   }
 
-  private send(env: Envelope) {
-    if (this.socket && this.ready && this.socket.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({ t: "pub", env }));
-    else this.outbox.push(env);
-  }
-
   private setStatus(s: RelayStatus) {
     if (this.status === s) return;
     this.status = s;
@@ -270,11 +290,19 @@ export class Session {
     this.ready = false;
     this.setStatus("connecting");
     ws.onopen = () => ws.send(JSON.stringify(signHello(room, this.secret, this.me, this.config.relaySeq)));
-    ws.onmessage = (m) => this.onRelayMessage(String(m.data));
+    ws.onmessage = (m) => {
+      // Still catching up: each message shows the relay is there.
+      if (!this.ready) this.expectAnswer(ws);
+      this.onRelayMessage(String(m.data));
+    };
+    // A connection that opens, or tries to, and then says nothing is as good as none.
+    this.expectAnswer(ws, CONNECT_MS);
     ws.onclose = () => {
       if (this.socket !== ws) return;
       this.socket = null;
       this.ready = false;
+      this.stopPings();
+      this.here = new Set();
       this.setStatus("offline");
       this.scheduleReconnect();
     };
@@ -291,9 +319,56 @@ export class Session {
     }, delay);
   }
 
+  /** The relay says who's here, so it answers pings too. */
+  private startPings() {
+    if (this.pingTimer) return;
+    this.pingTimer = setInterval(() => this.ping(), PING_MS);
+    this.ping();
+  }
+
+  private stopPings() {
+    if (this.pingTimer) clearInterval(this.pingTimer);
+    if (this.pongTimer) clearTimeout(this.pongTimer);
+    this.pingTimer = this.pongTimer = null;
+  }
+
+  /** No answer means the connection died without closing (a computer that slept): start a new one. */
+  private ping() {
+    const ws = this.socket;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (!this.pongTimer) this.expectAnswer(ws);
+    ws.send(JSON.stringify({ t: "ping" }));
+  }
+
+  private expectAnswer(ws: WebSocket, ms = PONG_MS) {
+    if (this.pongTimer) clearTimeout(this.pongTimer);
+    this.pongTimer = setTimeout(() => {
+      this.pongTimer = null;
+      if (this.socket === ws) this.drop(ws);
+    }, ms);
+  }
+
+  /** Give up on a socket without waiting for its close to go through. */
+  private drop(ws: WebSocket) {
+    ws.onclose = ws.onmessage = ws.onerror = null;
+    ws.close();
+    this.socket = null;
+    this.ready = false;
+    this.stopPings();
+    this.here = new Set();
+    this.setStatus("offline");
+    this.scheduleReconnect();
+  }
+
   /** Try the relay now (after waking from sleep, or from the status menu). */
   reconnect() {
-    if (this.status === "live") return;
+    if (this.status === "live") {
+      // Back at the window: check the connection, and who's still around.
+      if (!this.pingTimer) return;
+      this.ping();
+      this.socket?.send(JSON.stringify({ t: "who" }));
+      return;
+    }
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.retryTimer = null;
     this.retry = 0;
@@ -309,7 +384,7 @@ export class Session {
   }
 
   private onRelayMessage(data: string) {
-    let msg: { t: string; seq?: number; env?: Envelope; msg?: string; id?: string };
+    let msg: { t: string; seq?: number; env?: Envelope; msg?: string; id?: string; who?: unknown };
     try {
       msg = JSON.parse(data);
     } catch {
@@ -317,11 +392,11 @@ export class Session {
     }
     if (msg.t === "ready") {
       this.ready = true;
+      if (!this.pingTimer) this.answered();
       this.retry = 0;
       this.seenSeq(msg.seq);
       this.setStatus("live");
-      const queued = this.outbox.splice(0);
-      for (const env of queued) this.send(env);
+      this.sendPending();
     } else if (msg.t === "env" && msg.env) {
       this.seenSeq(msg.seq);
       const event = this.openEnvelope(msg.env);
@@ -331,7 +406,18 @@ export class Session {
     } else if (msg.t === "ok") {
       this.seenSeq(msg.seq);
       this.confirmed(msg.id);
+    } else if (msg.t === "here" && Array.isArray(msg.who)) {
+      this.here = new Set(msg.who.filter((k) => typeof k === "string"));
+      this.startPings();
+      this.emit(null);
+    } else if (msg.t === "pong") {
+      this.answered();
     }
+  }
+
+  private answered() {
+    if (this.pongTimer) clearTimeout(this.pongTimer);
+    this.pongTimer = null;
   }
 
   /** The relay took one of our envelopes. */
@@ -349,6 +435,7 @@ export class Session {
     this.stopped = true;
     if (this.retryTimer) clearTimeout(this.retryTimer);
     if (this.keyTimer) clearTimeout(this.keyTimer);
+    this.stopPings();
     this.stopWatch?.();
     this.stopPages?.();
     this.socket?.close();

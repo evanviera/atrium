@@ -43,8 +43,11 @@ test("mute, save for later, message links and search filters", async ({ browser 
   await join(bo, await copyFromSettings(ann, "Copy link"), "Bo");
 
   // Muted: no dot for ordinary messages.
-  await bo.getByLabel("Notifications for this channel").selectOption("muted");
-  await expect(bo.getByLabel("Notifications for this channel")).toHaveValue("muted");
+  await bo.getByRole("button", { name: "Notifications for this channel" }).click();
+  await bo.getByRole("menuitemradio", { name: "Nothing (muted)" }).click();
+  await bo.getByRole("button", { name: "Notifications for this channel" }).click();
+  await expect(bo.getByRole("menuitemradio", { name: "Nothing (muted)" })).toHaveAttribute("aria-checked", "true");
+  await bo.keyboard.press("Escape");
   await bo.keyboard.press("Control+k");
   await bo.getByLabel("Channel or person").fill("Ann");
   await bo.getByLabel("Channel or person").press("Enter");
@@ -63,9 +66,10 @@ test("mute, save for later, message links and search filters", async ({ browser 
 
   // A link to a message jumps to it inside Atrium.
   await ann.getByTestId("message").filter({ hasText: "Lunch at noon" }).hover();
-  await ann.getByTestId("message").filter({ hasText: "Lunch at noon" }).getByRole("button", { name: "Copy link" }).click();
+  await ann.getByTestId("message").filter({ hasText: "Lunch at noon" }).getByRole("button", { name: "More" }).click();
+  await ann.getByRole("menuitem", { name: "Copy link" }).click();
+  await expect.poll(() => ann.evaluate(() => navigator.clipboard.readText())).toMatch(/^https:\/\/forme\.md\/open\/atrium\/message\/[0-9a-f]+\/[0-9a-f]{64}\?room=general$/);
   const link = await ann.evaluate(() => navigator.clipboard.readText());
-  expect(link).toMatch(/^https:\/\/forme\.md\/open\/atrium\/message\/[0-9a-f]+\/[0-9a-f]{64}\?room=general$/);
   await send(ann, "#general", `See ${link}`);
   await bo.getByRole("button", { name: "general", exact: true }).click();
   await bo.getByRole("link", { name: link }).click();

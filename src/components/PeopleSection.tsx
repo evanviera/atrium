@@ -3,6 +3,7 @@ import type { WorkspaceState } from "./useWorkspace";
 import { displayName } from "../lib/state.js";
 import { isAdmin } from "../lib/members.js";
 import { Avatar } from "./Avatar.js";
+import { InviteLink } from "./InviteLink.js";
 import type { WorkspaceConfig } from "../types";
 import type { Account } from "../lib/account";
 import { inviteByEmail, normalizeEmail } from "../lib/account.js";
@@ -87,6 +88,7 @@ export function PeopleSection({ ws, config, account, secret }: Props) {
           </li>
         ))}
       </ul>
+      <InviteLink ws={ws} config={config} />
       {iAmAdmin &&
         (account ? (
           <div className="field">

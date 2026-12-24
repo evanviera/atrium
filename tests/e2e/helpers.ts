@@ -20,6 +20,7 @@ export async function startWorkspace(page: Page, name: string) {
 
 export async function copyFromSettings(page: Page, button: string): Promise<string> {
   await page.keyboard.press("Control+,");
+  await page.getByRole("tab", { name: button === "Copy link" ? "People" : "You" }).click();
   await page.getByRole("button", { name: button }).click();
   const text = await page.evaluate(() => navigator.clipboard.readText());
   await page.keyboard.press("Escape");

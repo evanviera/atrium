@@ -3,6 +3,11 @@ import type { Channel, Profile } from "../lib/state";
 import { liveStatus } from "../lib/state.js";
 import type { Level } from "../lib/personal";
 import { untilText } from "../lib/time.js";
+import { AvatarOnline } from "./Avatar.js";
+import type { MenuAt } from "./ContextMenu";
+import { ContextMenu } from "./ContextMenu.js";
+import { Icon } from "./Icon.js";
+import { LEVELS, levelItems } from "./useShell.js";
 
 interface Props {
   title: string;
@@ -11,40 +16,33 @@ interface Props {
   onLevel(level: Level): void;
   /** Change the channel's one-line description. */
   onDescribe(text: string): void;
-  tab: "messages" | "media";
-  onTab(tab: "messages" | "media"): void;
+  /** Showing the room's pictures and files instead of its messages. */
+  media: boolean;
+  onMedia(on: boolean): void;
   starred?: boolean;
   onStar?(): void;
-  /** In a DM: the other person, for their status note. */
-  status?: Profile;
+  /** Start setting the Now line (only when there isn't one). */
+  onNow?(): void;
+  /** In a DM: the other person. */
+  peer?: Profile;
 }
 
-const LEVELS: { value: Level; label: string; title: string }[] = [
-  { value: "all", label: "Everything", title: "A notification for every message here" },
-  { value: "mentions", label: "Mentions", title: "A dot for new messages; notifications only when you're @mentioned" },
-  { value: "muted", label: "Muted", title: "No dot or notifications unless you're @mentioned" }
-];
-
-/** The room's name, its description (anyone can change it), Messages / Pictures and files, star and notification level. */
-export function RoomHeader({ title, channel, level, onLevel, onDescribe, tab, onTab, starred, onStar, status }: Props) {
+/** One line: the room's name, its description (anyone can change it), and the room's tools as small icons. */
+export function RoomHeader({ title, channel, level, onLevel, onDescribe, media, onMedia, starred, onStar, onNow, peer }: Props) {
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
+  const [menu, setMenu] = useState<MenuAt | null>(null);
   const save = () => {
     setEditing(false);
     if (text.trim() !== (channel?.purpose ?? "")) onDescribe(text.trim());
   };
-  const note = liveStatus(status);
+  const note = liveStatus(peer);
+  const now = LEVELS.find((l) => l.level === level)!;
   return (
     <header className="room-head">
       <div className="room-title">
-        <h1>
-          {title}
-          {onStar && (
-            <button className={`star-btn${starred ? " on" : ""}`} onClick={onStar} aria-pressed={!!starred} aria-label={starred ? "Unstar" : "Star"} title={starred ? "Starred: kept at the top of the sidebar" : "Star: keep at the top of the sidebar"}>
-              {starred ? "★" : "☆"}
-            </button>
-          )}
-        </h1>
+        {peer && <AvatarOnline name={peer.name} pubkey={peer.pubkey} small />}
+        <h1>{title}</h1>
         {channel &&
           (editing ? (
             <input
@@ -64,7 +62,8 @@ export function RoomHeader({ title, channel, level, onLevel, onDescribe, tab, on
           ) : (
             <button
               className={`room-purpose${channel.purpose ? "" : " empty"}`}
-              title="Change the description"
+              title={channel.purpose ? `${channel.purpose} (click to change)` : "Change the description"}
+              aria-label={channel.purpose || "Add a description"}
               onClick={() => {
                 setText(channel.purpose);
                 setEditing(true);
@@ -74,31 +73,42 @@ export function RoomHeader({ title, channel, level, onLevel, onDescribe, tab, on
             </button>
           ))}
         {!channel && note && (
-          <p className="room-purpose static">
+          <p className="room-purpose">
             {note}
-            {status?.status?.until ? ` · ${untilText(status.status.until)}` : ""}
+            {peer?.status?.until ? ` · ${untilText(peer.status.until)}` : ""}
           </p>
         )}
       </div>
       <div className="room-tools">
-        <div className="segmented" role="tablist" aria-label="Show">
-          <button role="tab" aria-selected={tab === "messages"} className={tab === "messages" ? "on" : ""} onClick={() => onTab("messages")}>
-            Messages
+        {onNow && (
+          <button className="icon-btn" onClick={onNow} aria-label="Set what the team is working on" title="Set what the team is working on">
+            <Icon name="flag" />
           </button>
-          <button role="tab" aria-selected={tab === "media"} className={tab === "media" ? "on" : ""} onClick={() => onTab("media")}>
-            Pictures and files
+        )}
+        <button className="icon-btn" onClick={() => onMedia(!media)} aria-pressed={media} aria-label="Pictures and files" title={media ? "Back to messages" : "Pictures and files"}>
+          <Icon name="image" />
+        </button>
+        {onStar && (
+          <button className="icon-btn" onClick={onStar} aria-pressed={!!starred} aria-label={starred ? "Unstar" : "Star"} title={starred ? "Starred: kept at the top of the sidebar" : "Star: keep at the top of the sidebar"}>
+            <Icon name="star" filled={starred} />
           </button>
-        </div>
+        )}
         {channel && (
-          <select className="level-select" value={level} onChange={(e) => onLevel(e.target.value as Level)} aria-label="Notifications for this channel" title={LEVELS.find((l) => l.value === level)?.title}>
-            {LEVELS.map((l) => (
-              <option key={l.value} value={l.value} title={l.title}>
-                {l.label}
-              </option>
-            ))}
-          </select>
+          <button
+            className="icon-btn"
+            aria-haspopup="menu"
+            aria-label="Notifications for this channel"
+            title={`Notifies you about: ${now.label.toLowerCase()}`}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setMenu({ x: r.right - 200, y: r.bottom + 4, items: levelItems(level, onLevel) });
+            }}
+          >
+            <Icon name={now.icon} />
+          </button>
         )}
       </div>
+      {menu && <ContextMenu at={menu} onClose={() => setMenu(null)} />}
     </header>
   );
 }

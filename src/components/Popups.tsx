@@ -3,6 +3,7 @@ import type { WorkspaceView } from "../lib/state";
 import { displayName } from "../lib/state.js";
 import type { Popup } from "./useWorkspace";
 import { Avatar } from "./Avatar.js";
+import { Icon } from "./Icon.js";
 
 const SHOWN_FOR = 8000;
 
@@ -31,8 +32,8 @@ export function Popups({ popups, view, onOpen, onDismiss }: { popups: Popup[]; v
               <span>{p.body}</span>
             </span>
           </button>
-          <button className="popup-close" aria-label="Dismiss" onClick={() => onDismiss(p.key)}>
-            ×
+          <button className="icon-btn popup-close" aria-label="Dismiss" onClick={() => onDismiss(p.key)}>
+            <Icon name="x" />
           </button>
         </div>
       ))}

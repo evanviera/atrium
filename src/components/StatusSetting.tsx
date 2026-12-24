@@ -71,7 +71,7 @@ export function StatusSetting({ ws }: { ws: WorkspaceState }) {
                 </option>
               ))}
             </select>
-            <button className="btn small" disabled={!text.trim() || ws.status !== "live"} onClick={() => set(text, ENDS[end].at())}>
+            <button className="btn" disabled={!text.trim() || ws.status !== "live"} onClick={() => set(text, ENDS[end].at())}>
               Set
             </button>
           </div>

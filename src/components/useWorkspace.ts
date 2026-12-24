@@ -43,6 +43,8 @@ export interface WorkspaceState {
   device: string;
   view: WorkspaceView;
   status: RelayStatus;
+  /** People with Atrium open and connected right now (empty if the relay doesn't say). */
+  online: ReadonlySet<string>;
   loading: boolean;
   marks: ReadMarks;
   publish(draft: Draft): Promise<AtriumEvent | null>;
@@ -97,6 +99,7 @@ export function useWorkspace(
   const [session, setSession] = useState<Session | null>(null);
   const [view, setView] = useState<WorkspaceView>(() => buildView([]));
   const [status, setStatus] = useState<RelayStatus>("connecting");
+  const [here, setHere] = useState<ReadonlySet<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [marks, setMarks] = useState<ReadMarks>(() => loadReadMarks(config.id));
   const prefsRef = useRef(prefs);
@@ -140,6 +143,7 @@ export function useWorkspace(
     const off = s.subscribe((arrival) => {
       setView(s.view);
       setStatus(s.status);
+      setHere(s.here);
       setPending((cur) => (cur.size === s.pending.size && [...cur].every((x) => s.pending.has(x)) ? cur : new Set(s.pending.keys())));
       if (!arrival?.live) return;
       for (const e of arrival.events) maybeNotify(e, s);
@@ -228,6 +232,7 @@ export function useWorkspace(
 
   const device = session?.me ?? "";
   const me = session ? personOf(view, device) : "";
+  const online = useMemo(() => new Set([...here].map((d) => personOf(view, d))), [here, view]);
   const isUnread = useCallback(
     (room: string) => {
       const l = view.latest.get(room);
@@ -306,7 +311,7 @@ export function useWorkspace(
 
   const id = config.id;
   return useMemo(
-    () => ({ session, id, me, device, view, status, loading, marks, publish, saveFile, openFile, imageUrl, fileUrl, dragOut, markRead, markAllRead, isUnread, muted, toggleMute, levels, setLevel, markUnread, threadMarks, markThreadSeen, pending, later, saved, toggleSaved, popups, dismissPopup }),
-    [session, id, me, device, view, status, loading, marks, publish, saveFile, openFile, imageUrl, fileUrl, dragOut, markRead, markAllRead, isUnread, muted, toggleMute, levels, setLevel, markUnread, threadMarks, markThreadSeen, pending, later, saved, toggleSaved, popups, dismissPopup]
+    () => ({ session, id, me, device, view, status, online, loading, marks, publish, saveFile, openFile, imageUrl, fileUrl, dragOut, markRead, markAllRead, isUnread, muted, toggleMute, levels, setLevel, markUnread, threadMarks, markThreadSeen, pending, later, saved, toggleSaved, popups, dismissPopup }),
+    [session, id, me, device, view, status, online, loading, marks, publish, saveFile, openFile, imageUrl, fileUrl, dragOut, markRead, markAllRead, isUnread, muted, toggleMute, levels, setLevel, markUnread, threadMarks, markThreadSeen, pending, later, saved, toggleSaved, popups, dismissPopup]
   );
 }

@@ -5,6 +5,7 @@ import { threadsSince } from "../lib/personal.js";
 import { dmPeer } from "../lib/events.js";
 import { ago } from "../lib/time.js";
 import { Avatar } from "./Avatar.js";
+import { EmptyState } from "./EmptyState.js";
 
 /** Every thread you're in, with a dot where there are replies you haven't seen. */
 export function ThreadsView({ ws, onOpen }: { ws: WorkspaceState; onOpen(room: string, id: string): void }) {
@@ -20,7 +21,11 @@ export function ThreadsView({ ws, onOpen }: { ws: WorkspaceState; onOpen(room: s
         </div>
       </header>
       <div className="messages">
-        {rows.length === 0 && <p className="empty">No threads yet. When you reply to a message, its thread shows up here.</p>}
+        {rows.length === 0 && (
+          <EmptyState icon="chat" title="No threads yet">
+            When you reply to a message, its thread shows up here.
+          </EmptyState>
+        )}
         {rows.map(({ room, m, lastAt, isNew }) => {
           const live = m.replies.filter((r) => !r.deleted);
           const lastR = last(live)!;

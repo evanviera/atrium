@@ -8,11 +8,12 @@
 
 .room-head {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
   gap: var(--ui-space-6);
-  min-height: 64px;
-  padding: var(--ui-space-5) var(--ui-space-7) var(--ui-space-4);
+  min-height: 56px;
+  padding: 0 var(--ui-space-6) 0 var(--ui-space-7);
   border-bottom: 1px solid var(--ui-border-soft);
   -webkit-app-region: drag;
 }
@@ -22,21 +23,30 @@
 }
 
 .room-title {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--ui-space-5);
   min-width: 0;
 }
 
 .room-title h1 {
+  flex: 0 1 auto;
+  min-width: 80px;
   margin: 0;
+  overflow: hidden;
   color: var(--ui-text-strong);
   font-size: var(--ui-text-lg);
   font-weight: var(--ui-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .room-purpose {
-  display: block;
-  max-width: 100%;
+  flex: 0 1 auto;
+  min-width: 0;
   margin: 0;
-  padding: 0;
+  padding: var(--ui-space-1) var(--ui-space-3);
   overflow: hidden;
   color: var(--ui-text-muted);
   font: inherit;
@@ -46,21 +56,39 @@
   white-space: nowrap;
   background: none;
   border: 0;
+  border-radius: var(--ui-radius-sm);
+}
+
+p.room-purpose {
+  padding: 0;
 }
 
 button.room-purpose {
   cursor: text;
 }
 
+button.room-purpose:hover {
+  color: var(--ui-text);
+  background: var(--ui-surface-hover);
+}
+
 .room-purpose.empty {
   color: var(--ui-text-faint);
 }
 
-.room-purpose-input {
-  width: min(480px, 100%);
-  height: 24px;
+.room-purpose-input:not([type="checkbox"]) {
+  flex: 1;
+  max-width: 480px;
+  height: 28px;
   padding: 0 var(--ui-space-3);
   font-size: var(--ui-text-sm);
+  -webkit-app-region: no-drag;
+}
+
+.room-tools {
+  display: flex;
+  flex: none;
+  gap: var(--ui-space-1);
   -webkit-app-region: no-drag;
 }
 
@@ -103,12 +131,13 @@ button.room-purpose {
   height: 28px;
 }
 
+.now-line .icon {
+  color: var(--ui-text-muted);
+}
+
 .now-label {
-  color: var(--ui-text-faint);
-  font-size: var(--ui-text-xs);
+  color: var(--ui-text-muted);
   font-weight: var(--ui-weight-semibold);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .now-text {
@@ -141,6 +170,20 @@ button.room-purpose {
   user-select: text;
 }
 
+/* The conversation sits at the bottom, next to where you type. */
+.room-log {
+  display: flex;
+  flex-direction: column;
+}
+
+.room-log > * {
+  flex: 0 0 auto;
+}
+
+.room-log > :first-child {
+  margin-top: auto;
+}
+
 .empty {
   margin: var(--ui-space-7);
   color: var(--ui-text-muted);
@@ -157,6 +200,7 @@ button.room-purpose {
   font-weight: var(--ui-weight-semibold);
 }
 
+.day-divider::before,
 .day-divider::after,
 .new-divider::after {
   content: "";
@@ -197,6 +241,17 @@ button.room-purpose {
 
 .message.reply:hover {
   background: transparent;
+}
+
+/* Long lines are hard to read: text stops at a comfortable width. */
+.message-body {
+  max-width: 720px;
+}
+
+.message:not(.reply) > .message-gutter .avatar {
+  width: var(--ui-size-control);
+  height: var(--ui-size-control);
+  font-size: var(--ui-text-sm);
 }
 
 .message-gutter {
@@ -294,16 +349,19 @@ button.room-purpose {
   border-radius: var(--ui-radius-sm);
 }
 
-/* A mention of you gets a thin blue edge, not a loud fill. */
-.message.for-me::before {
-  content: "";
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  left: 10px;
-  width: 2px;
-  background: var(--ui-accent);
-  border-radius: 1px;
+/* A mention of you gets a thin blue edge and a faint tint, not a loud fill. */
+.message.for-me {
+  box-shadow: inset 2px 0 0 var(--ui-accent);
+}
+
+@supports (color: color-mix(in srgb, red, blue)) {
+  :root:not([data-quiet]) .message.for-me:not(.reply, .focused) {
+    background: color-mix(in srgb, var(--ui-accent-soft) 55%, transparent);
+  }
+}
+
+.message.reply.for-me {
+  padding-left: var(--ui-space-4);
 }
 
 .reactions {
@@ -317,22 +375,24 @@ button.room-purpose {
   display: inline-flex;
   align-items: center;
   gap: var(--ui-space-3);
-  height: 24px;
+  height: 26px;
   padding: 0 var(--ui-space-4);
   color: var(--ui-text-muted);
   font-size: var(--ui-text-sm);
-  background: var(--ui-surface-2);
+  background: var(--ui-surface-3);
   border: 1px solid var(--ui-border-soft);
-  border-radius: var(--ui-radius-pill);
+  border-radius: var(--ui-radius-sm);
+  transition: background var(--ui-duration-fast);
   cursor: pointer;
 }
 
 .reaction:hover {
-  background: var(--ui-surface-3);
+  background: var(--ui-surface-hover);
 }
 
 .reaction.mine {
   color: var(--ui-text-strong);
+  background: var(--ui-accent-soft);
   border-color: var(--ui-accent-border);
 }
 
@@ -349,27 +409,12 @@ button.room-purpose {
   padding: 2px;
   background: var(--ui-surface-raised);
   border: 1px solid var(--ui-border-soft);
-  border-radius: var(--ui-radius-sm);
+  border-radius: var(--ui-radius-lg);
 }
 
 .message:hover > .message-actions,
 .message-actions:focus-within {
   display: flex;
-}
-
-.message-actions .icon-btn {
-  width: 28px;
-  height: 28px;
-  color: var(--ui-text-muted);
-}
-
-.message-actions .icon-btn.on {
-  color: var(--ui-accent-text);
-}
-
-.message-actions .icon-btn:hover {
-  color: var(--ui-text-strong);
-  background: var(--ui-surface-hover);
 }
 
 .reaction-picker {
@@ -387,6 +432,8 @@ button.room-purpose {
 }
 
 .reaction-picker button {
+  display: grid;
+  place-items: center;
   width: 32px;
   height: 32px;
   font-size: var(--ui-text-lg);
@@ -400,19 +447,41 @@ button.room-purpose {
   background: var(--ui-surface-hover);
 }
 
-/* Threads unfold inside the channel, under the message they answer. */
+/* A message's thread: who's in it, how many replies, when the last came. */
 .thread-toggle {
-  margin-top: var(--ui-space-2);
-  padding: 2px 0;
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-4);
+  width: fit-content;
+  min-height: 32px;
+  margin: var(--ui-space-2) 0 0 calc(-1 * var(--ui-space-3));
+  padding: var(--ui-space-1) var(--ui-space-4) var(--ui-space-1) var(--ui-space-3);
   color: var(--ui-accent-text);
   font-size: var(--ui-text-sm);
   font-weight: var(--ui-weight-medium);
   background: transparent;
-  border: 0;
+  border: 1px solid transparent;
+  border-radius: var(--ui-radius-sm);
   cursor: pointer;
+  transition: background var(--ui-duration-fast), border-color var(--ui-duration-fast);
 }
 
-.thread-toggle .muted {
+.thread-toggle:hover {
+  background: var(--ui-surface-3);
+  border-color: var(--ui-border-soft);
+}
+
+.thread-faces {
+  display: flex;
+}
+
+.thread-faces .avatar + .avatar {
+  margin-left: -6px;
+  box-shadow: 0 0 0 2px var(--ui-surface-1);
+}
+
+.thread-last {
+  color: var(--ui-text-faint);
   font-weight: var(--ui-weight-regular);
 }
 
@@ -435,42 +504,6 @@ button.room-purpose {
   font-size: var(--ui-text-sm);
   background: var(--ui-surface-3);
   border-radius: var(--ui-radius-sm);
-}
-
-.composer {
-  position: relative;
-  margin: 0 var(--ui-space-7) var(--ui-space-6);
-}
-
-.composer.compact {
-  margin: var(--ui-space-3) 0 var(--ui-space-2);
-}
-
-.message .composer {
-  margin: var(--ui-space-3) 0;
-}
-
-.composer textarea {
-  display: block;
-  width: 100%;
-  min-height: 44px;
-  padding: 11px var(--ui-space-5);
-  line-height: var(--ui-leading-ui);
-  resize: none;
-  background: var(--ui-input);
-  border-color: var(--ui-border);
-}
-
-.composer.compact textarea {
-  min-height: 36px;
-  padding: 7px var(--ui-space-5);
-}
-
-.composer-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--ui-space-3);
-  margin-top: var(--ui-space-3);
 }
 
 .mention-list {

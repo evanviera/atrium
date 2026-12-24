@@ -4,6 +4,7 @@ import { displayName } from "../lib/state.js";
 import { dmPeer } from "../lib/events.js";
 import { dayLabel, clock, whenText } from "../lib/time.js";
 import { Avatar } from "./Avatar.js";
+import { EmptyState } from "./EmptyState.js";
 
 /** Messages you saved for later, newest saved first. Kept on this computer. */
 export function SavedView({ ws, onOpen }: { ws: WorkspaceState; onOpen(room: string, messageId: string, threadOf?: string): void }) {
@@ -56,7 +57,11 @@ export function SavedView({ ws, onOpen }: { ws: WorkspaceState; onOpen(room: str
           );
         })}
         {reminders.length > 0 && saved.length > 0 && <h2 className="list-heading">Saved</h2>}
-        {saved.length === 0 && reminders.length === 0 && <p className="empty">Nothing saved. Use Save on a message to keep it here.</p>}
+        {saved.length === 0 && reminders.length === 0 && (
+          <EmptyState icon="bookmark" title="Nothing saved">
+            Point at a message and choose Save to keep it here.
+          </EmptyState>
+        )}
         {saved.map(({ id, room }) => {
           const m = find(room, id);
           if (!m || m.deleted) return null;

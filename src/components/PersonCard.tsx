@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import type { WorkspaceView } from "../lib/state";
 import { displayName, liveStatus } from "../lib/state.js";
 import { ago, clockIn, differentClock, myTimeZone, untilText } from "../lib/time.js";
-import { Avatar } from "./Avatar.js";
+import { AvatarOnline, OnlineContext } from "./Avatar.js";
 
 /** Opens a person's card from any name or picture in the workspace. */
 export const PersonContext = createContext<(person: string, at: DOMRect) => void>(() => {});
@@ -40,6 +40,7 @@ export function PersonCard({ view, me, person, at, onMessage, onClose }: Props) 
   const mine = myTimeZone();
   const role = view.members.owner === person ? "Owner" : view.members.admins.has(person) ? "Admin" : null;
   const seen = view.lastSeen.get(person);
+  const online = useContext(OnlineContext).has(person);
 
   useLayoutEffect(() => {
     const r = ref.current?.getBoundingClientRect();
@@ -64,14 +65,14 @@ export function PersonCard({ view, me, person, at, onMessage, onClose }: Props) 
     <div className="person-card" role="dialog" aria-label={name} ref={ref} style={pos}>
       <div className="person-card-head">
         <span className="person-card-pic">
-          <Avatar name={name} pubkey={person} />
+          <AvatarOnline name={name} pubkey={person} />
         </span>
         <div>
           <div className="person-card-name">
             {name}
             {person === me && <span className="muted"> (you)</span>}
           </div>
-          {role && <div className="muted">{role}</div>}
+          {(role || online) && <div className="muted">{[role, online && "Online"].filter(Boolean).join(" · ")}</div>}
         </div>
       </div>
       {status && (
@@ -96,7 +97,7 @@ export function PersonCard({ view, me, person, at, onMessage, onClose }: Props) 
             <dd>{view.emails.get(person)}</dd>
           </>
         )}
-        {seen && person !== me && (
+        {seen && person !== me && !online && (
           <>
             <dt>Last around</dt>
             <dd>{ago(seen)}</dd>

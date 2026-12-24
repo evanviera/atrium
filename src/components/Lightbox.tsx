@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ImageRef } from "../lib/images";
 import type { Mark } from "../lib/markup";
+import { Icon } from "./Icon.js";
 import { MarkupOverlay } from "./MarkupOverlay.js";
 
 export interface Shot {
@@ -59,13 +60,13 @@ export function Lightbox({ shots, start, imageUrl, onClose, onMarkup, onGoTo }: 
         {shots.length > 1 && (
           <span className="lightbox-nav">
             <button className="icon-btn" disabled={i === 0} onClick={() => setI(i - 1)} aria-label="Previous picture" title="Previous (←)">
-              ‹
+              <Icon name="chevron-left" />
             </button>
             <span className="muted">
               {i + 1} of {shots.length}
             </span>
             <button className="icon-btn" disabled={i === shots.length - 1} onClick={() => setI(i + 1)} aria-label="Next picture" title="Next (→)">
-              ›
+              <Icon name="chevron-right" />
             </button>
           </span>
         )}
@@ -83,7 +84,7 @@ export function Lightbox({ shots, start, imageUrl, onClose, onMarkup, onGoTo }: 
           </button>
         )}
         <button className="icon-btn" onClick={onClose} aria-label="Close" title="Close (Esc)">
-          ×
+          <Icon name="x" />
         </button>
       </div>
       <div

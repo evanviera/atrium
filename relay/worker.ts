@@ -1,6 +1,6 @@
 import type { Envelope } from "../src/lib/envelope";
 import type { Connection, RoomStore, Stored } from "./core";
-import { BUFFER_MAX, BUFFER_MS, handleMessage } from "./core.js";
+import { BUFFER_MAX, BUFFER_MS, handleMessage, PING, PONG, sendPresence } from "./core.js";
 import { Accounts, accountsResponse, type Mailer } from "./accounts.js";
 
 // Atrium's relay on Cloudflare: one Durable Object per workspace room. It
@@ -36,7 +36,10 @@ const key = (seq: number) => `e:${String(seq).padStart(12, "0")}`;
 export class Room implements DurableObject {
   private room = "";
 
-  constructor(private state: DurableObjectState, _env: Env) {}
+  constructor(private state: DurableObjectState, _env: Env) {
+    // Pings are answered without waking the room.
+    state.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
+  }
 
   private store(): RoomStore {
     const storage = this.state.storage;
@@ -57,6 +60,7 @@ export class Room implements DurableObject {
   }
 
   private conn(ws: WebSocket): Connection {
+    const { state } = this;
     return {
       send: (d) => ws.send(d),
       close: (code, reason) => ws.close(code, reason),
@@ -65,6 +69,9 @@ export class Room implements DurableObject {
       },
       set pubkey(v) {
         ws.serializeAttachment({ pubkey: v });
+      },
+      get seen() {
+        return state.getWebSocketAutoResponseTimestamp(ws)?.getTime() ?? null;
       }
     };
   }
@@ -90,6 +97,16 @@ export class Room implements DurableObject {
     } catch {
       // already closed
     }
+    this.left(ws);
+  }
+
+  async webSocketError(ws: WebSocket): Promise<void> {
+    this.left(ws);
+  }
+
+  /** Someone disconnected: tell the others. */
+  private left(ws: WebSocket) {
+    sendPresence(this.state.getWebSockets().filter((w) => w !== ws).map((w) => this.conn(w)));
   }
 
   /** Drop envelopes past the buffer window (or past the size cap). */
