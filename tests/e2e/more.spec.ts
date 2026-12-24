@@ -88,7 +88,7 @@ test("a second computer becomes the same person, and search finds old messages",
   await bo.getByLabel("Message Ann").fill("hello both of you");
   await bo.getByLabel("Message Ann").press("Enter");
   for (const p of [desk, laptop]) {
-    await p.getByRole("button", { name: "Bo" }).click();
+    await p.getByRole("navigation").getByRole("button", { name: "Bo" }).click();
     await expect(p.getByText("hello both of you")).toBeVisible();
   }
 

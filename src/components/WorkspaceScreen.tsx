@@ -31,6 +31,7 @@ import { ThreadsView } from "./ThreadsView.js";
 import { PeopleView } from "./PeopleView.js";
 import { FirstRun } from "./FirstRun.js";
 import { useShell } from "./useShell.js";
+import { Popups } from "./Popups.js";
 import { setWelcomed, welcomed } from "../lib/personal.js";
 
 interface Props {
@@ -245,6 +246,15 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
           <RoomView key={activeRoom} ws={ws} room={activeRoom} channel={channel} people={people} title={title} focus={focus} linkTools={linkTools} threadsInline={prefs.threadsInline} starred={shell.layout.starred.includes(activeRoom)} onStar={() => shell.toggleStar(activeRoom)} />
         )}
       </main>
+      <Popups
+        popups={ws.popups}
+        view={view}
+        onOpen={(p) => {
+          ws.dismissPopup(p.key);
+          openAt(p.room, p.id);
+        }}
+        onDismiss={ws.dismissPopup}
+      />
       {roomMenu && <ContextMenu at={roomMenu} onClose={() => setRoomMenu(null)} />}
       {person && <PersonCard view={view} me={me} person={person.id} at={person.at} onMessage={(p) => setRoom(dmRoom(me, p))} onClose={() => setPerson(null)} />}
       {firstRun && !dialog && !ws.loading && (

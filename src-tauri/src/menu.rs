@@ -74,6 +74,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 /// Menu commands go to the web side as "menu" events, without the prefix.
 pub fn forward(app: &AppHandle, id: &str) {
     if let Some(cmd) = id.strip_prefix("atrium:") {
+        crate::show_main(app); // it may be closed (hidden) on a Mac
         let _ = app.emit("menu", cmd.to_string());
     }
 }

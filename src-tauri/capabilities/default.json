@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Default permissions for the Atrium window.",
   "windows": ["main"],
-  "permissions": ["core:default", "updater:default", "notification:default", "deep-link:default", "drag:default"]
+  "permissions": ["core:default", "updater:default", "notification:default", "core:window:allow-set-focus", "core:window:allow-unminimize", "core:window:allow-show", "deep-link:default", "drag:default"]
 }

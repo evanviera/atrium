@@ -210,6 +210,24 @@ Evan, Dec 17, said yes to 27 of 30 items in the wish list doc (not picked:
   Windows Do not disturb from an app, and both systems already hold back
   notifications while they're on, so Atrium only says so in Settings.
 
+## Milestone 6 (0.7): notifications you can count on
+
+What notifies you hasn't changed (DMs and @mentions, unless you choose
+otherwise; quiet hours, Snooze and Muted hold them back). How it reaches you has:
+
+- **Atrium in front:** a pop-up in the window's corner (`Popups.tsx`), because
+  macOS shows no banner for the app you're using. At most three; each leaves
+  after 8 seconds, on a click, or when you go to its room.
+- **Atrium behind or closed:** the system's notification. It carries the
+  message's link, and a click brings Atrium forward on that message through
+  the same path as an `atrium://` link (`ipc.ts`).
+- **Staying awake:** `backgroundThrottling: "disabled"` stops macOS (14 and
+  later) from putting a covered window's web view to sleep. On a Mac, closing
+  the window hides it; the Dock icon brings it back and ⌘Q quits. On Windows,
+  closing still quits (keeping it running needs a tray icon).
+- **Not yet:** only the open workspace is connected, so other workspaces on
+  the computer don't notify.
+
 ## Not now
 
 No calls or huddles, no bots or third-party integrations (Forme apps on your computer may post through your own Atrium, as you; see docs/forme-pairing.md), no workflow builder, no AI summaries, no public or cross-company channels. (Custom emoji were on this list until Dec 16: Evan chose full emoji plus up to 50 team emoji that only the owner and admins add.)

@@ -56,6 +56,7 @@ export function SettingsDialog({ backend, ws, config, prefs, setPrefs, pairedLim
   const [leaving, setLeaving] = useState(false);
   const [linkCode, setLinkCode] = useState<string | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [testSent, setTestSent] = useState(false);
   const myDevices = ws.view.devices.get(ws.me) ?? [];
   const otherDevices = myDevices.filter((d) => d !== ws.device);
   const [unlinking, setUnlinking] = useState<string | null>(null);
@@ -210,7 +211,28 @@ export function SettingsDialog({ backend, ws, config, prefs, setPrefs, pairedLim
               Start each day with Catch up <small className="muted">The first time you open Atrium each day, if anything happened.</small>
             </span>
           </label>
-          <p className="muted small-note">Your Mac's Focus and Windows' Do not disturb hold Atrium's notifications back too.</p>
+          <div className="folder-row">
+            <small className="muted">
+              {testSent ? "On its way. Switch to another app to see it pop up." : "See how a notification looks on this computer."}
+            </small>
+            <button
+              className="btn"
+              disabled={testSent}
+              onClick={() => {
+                setTestSent(true);
+                // A moment's wait: your computer only pops up notifications from apps you're not using.
+                setTimeout(() => {
+                  void backend.notify("Atrium", "Notifications are on. A direct message or an @mention will look like this.");
+                  setTestSent(false);
+                }, 5000);
+              }}
+            >
+              Send a test
+            </button>
+          </div>
+          <p className="muted small-note">
+            Your Mac's Focus and Windows' Do not disturb hold Atrium's notifications back too. Not seeing any? Check Atrium in System Settings › Notifications (Mac) or Settings › System › Notifications (Windows).
+          </p>
         </section>
 
         <TeamEmojiSettings ws={ws} />

@@ -28,7 +28,7 @@ See [docs/plan.md](docs/plan.md) for the design and [docs/roadmap.md](docs/roadm
 | Post images | Paste, drop on the message box, or +. They post large; click to see them full size |
 | Search | ⌘F. Every channel and your DMs, threads included |
 | Use another computer | Sign in with the same email there and pick the workspace. (Or Settings > Add another computer for a link code) |
-| Mention someone | Type `@` and pick a name. They're notified (by default only DMs and mentions notify) |
+| Mention someone | Type `@` and pick a name. They're notified (by default only DMs and mentions notify). Click the pop-up to open the message |
 | Reply in a thread | Hover a message > ↩. Replies unfold in the channel, under the message |
 | React | Hover > ☺. Six reactions, no custom emoji |
 | Edit your last message | ↑ in an empty composer |

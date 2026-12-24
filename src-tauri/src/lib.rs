@@ -277,11 +277,16 @@ fn handle_link(app: &AppHandle, url: &str) {
     if let Some(state) = app.try_state::<AppState>() {
         *state.pending_link.lock().unwrap() = Some(url.to_string());
     }
+    show_main(app);
+    let _ = app.emit_to("main", "open-link", url.to_string());
+}
+
+/// Bring Atrium's window forward, also when it was closed (hidden) or minimized.
+pub(crate) fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
-        let _ = app.emit_to("main", "open-link", url.to_string());
     }
 }
 
@@ -339,6 +344,20 @@ pub fn run() {
             }
             Ok(())
         })
+        // On a Mac, closing the window keeps Atrium running, so messages still
+        // reach you; the Dock icon brings it back and ⌘Q quits. (Hiding a full
+        // screen window leaves a black screen, so that one leaves full screen.)
+        .on_window_event(|_window, _event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::WindowEvent::CloseRequested { api, .. } = _event {
+                api.prevent_close();
+                if _window.is_fullscreen().unwrap_or(false) {
+                    let _ = _window.set_fullscreen(false);
+                } else {
+                    let _ = _window.hide();
+                }
+            }
+        })
         .menu(menu::build)
         .on_menu_event(|app, event| menu::forward(app, event.id().as_ref()))
         .invoke_handler(tauri::generate_handler![
@@ -370,6 +389,12 @@ pub fn run() {
             take_link,
             restart_app
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Atrium");
+        .build(tauri::generate_context!())
+        .expect("error while running Atrium")
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                show_main(_app);
+            }
+        });
 }
