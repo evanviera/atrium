@@ -38,6 +38,7 @@ interface Props {
   pairedLimn: string[];
   onUpdate(patch: Partial<WorkspaceConfig>): void;
   onLeave(): void;
+  onRename?(): void;
   onClose(): void;
   account?: Account;
   onAccount(account: Account): void;
@@ -45,7 +46,7 @@ interface Props {
 }
 
 /** Settings: a list of sections, and the one you picked beside it. */
-export function SettingsDialog({ start, backend, ws, config, prefs, setPrefs, pairedLimn, onUpdate, onLeave, onClose, account, onAccount, secret }: Props) {
+export function SettingsDialog({ start, backend, ws, config, prefs, setPrefs, pairedLimn, onUpdate, onLeave, onRename, onClose, account, onAccount, secret }: Props) {
   const [at, setAt] = useState(start);
   const move = (e: React.KeyboardEvent) => {
     const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? SECTIONS.length - 1 : 0;
@@ -75,7 +76,7 @@ export function SettingsDialog({ start, backend, ws, config, prefs, setPrefs, pa
           {at === "people" && <PeopleSection ws={ws} config={config} account={account} secret={secret} />}
           {at === "emoji" && <TeamEmojiSettings ws={ws} />}
           {at === "limn" && <SettingsLimn backend={backend} prefs={prefs} setPrefs={setPrefs} pairedLimn={pairedLimn} />}
-          {at === "workspace" && <SettingsWorkspace backend={backend} ws={ws} config={config} onUpdate={onUpdate} onLeave={onLeave} />}
+          {at === "workspace" && <SettingsWorkspace backend={backend} ws={ws} config={config} onUpdate={onUpdate} onLeave={onLeave} onRename={onRename} />}
         </div>
       </div>
     </Dialog>

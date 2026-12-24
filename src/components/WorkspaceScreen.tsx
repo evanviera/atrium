@@ -21,6 +21,7 @@ import { JoinWaiting } from "./JoinWaiting.js";
 import { useLobbyHost } from "./useLobby.js";
 import { usePairing } from "./usePairing.js";
 import { QuickSwitcher } from "./QuickSwitcher.js";
+import { RenameWorkspace } from "./RenameWorkspace.js";
 import { OnlineContext, PicsContext } from "./Avatar.js";
 import { EmojiContext } from "./Emoji.js";
 import { SavedView } from "./SavedView.js";
@@ -35,6 +36,7 @@ import { FirstRun } from "./FirstRun.js";
 import { useShell } from "./useShell.js";
 import { Popups } from "./Popups.js";
 import { setWelcomed, welcomed } from "../lib/personal.js";
+import { isAdmin } from "../lib/members.js";
 
 interface Props {
   backend: Backend;
@@ -70,7 +72,7 @@ export function WorkspaceScreen(props: Props) {
 function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces, prefs, setPrefs, jump, onSwitch, onAddWorkspace, onUpdate, onLeave }: Props) {
   const roomKey = `atrium:room:${config.id}`;
   const [room, setRoomState] = useState<string>(() => localStorage.getItem(roomKey) ?? "general");
-  const [dialog, setDialog] = useState<"settings" | "channel" | "dm" | "switch" | null>(null);
+  const [dialog, setDialog] = useState<"settings" | "channel" | "dm" | "switch" | "rename" | null>(null);
   const [section, setSection] = useState<SettingsSection>("you");
   const openSettings = (at: SettingsSection = "you") => {
     setSection(at);
@@ -143,6 +145,17 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
     if (view.emails.get(me) !== account.email) void publish({ kind: "profile", room: WORKSPACE_ROOM, content: view.profiles.get(me)?.name ?? "Someone", tags: [["acct", JSON.stringify(account.att)]] });
     void rememberWorkspace(account, secret, { id: config.id, name: config.name, relay: config.relay, owner: view.members.owner ?? undefined }).catch(() => {});
   });
+
+  // An admin renamed the workspace: this computer's list follows, and so do
+  // invites, the account's list and the card other Forme apps read.
+  const renamed = view.members.name;
+  useEffect(() => {
+    if (!renamed || renamed === config.name) return;
+    onUpdate({ name: renamed });
+    if (account && account.relay === config.relay) void rememberWorkspace(account, secret, { id: config.id, name: renamed, relay: config.relay, owner: view.members.owner ?? undefined }).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [renamed, config.name]);
+  const rename = isAdmin(view.members, me) && !ws.loading ? () => setDialog("rename") : undefined;
 
   // ⌘, (Ctrl+, on Windows) opens settings; the menu has the rest.
   useEffect(() => {
@@ -229,6 +242,7 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
         onFolder={() => openSettings("workspace")}
         onSwitch={onSwitch}
         onAddWorkspace={onAddWorkspace}
+        onRename={rename}
         layout={shell.layout}
         onLayout={shell.setLayout}
         threads={shell.threads}
@@ -286,12 +300,14 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
           pairedLimn={pairedLimn}
           onUpdate={onUpdate}
           onLeave={onLeave}
+          onRename={rename}
           account={account}
           onAccount={onAccount}
           secret={secret}
           onClose={() => setDialog(null)}
         />
       )}
+      {dialog === "rename" && <RenameWorkspace name={config.name} folder={!!config.folder} onRename={async (name) => ws.session?.rename(name)} onClose={() => setDialog(null)} />}
       {dialog === "switch" && (
         <QuickSwitcher
           ws={ws}

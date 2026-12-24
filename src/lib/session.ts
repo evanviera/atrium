@@ -9,6 +9,7 @@ import type { KeyGrant } from "./keys";
 import { keyDraft, latestKeyEvent, openGrant } from "./keys.js";
 import { relayKeyOf } from "./account.js";
 import { startPages } from "./pagesSync.js";
+import { cleanWorkspaceName } from "./members.js";
 import { AGENTS_MD, folderPath, FORMAT_VERSION, isHistoryFile, manifestText, parseManifest } from "./folder.js";
 import type { WorkspaceView } from "./state";
 import { buildView, personOf } from "./state.js";
@@ -129,6 +130,26 @@ export class Session {
   async member(tags: string[][]): Promise<void> {
     await this.publish({ kind: "member", room: WORKSPACE_ROOM, content: "", tags });
     if (tags.some((t) => t[0] === "remove" || t[0] === "unlink")) await this.changeKey();
+  }
+
+  /** What the workspace is called now: the latest rename, or the name it was made with. */
+  get name(): string {
+    return this.view.members.name ?? this.config.name;
+  }
+
+  /** Rename the workspace for everyone in it (admins). The shared folder keeps its own name. */
+  async rename(name: string): Promise<void> {
+    const next = cleanWorkspaceName(name);
+    if (!next || next === this.name) return;
+    await this.member([["name", next]]);
+    const { folder, id } = this.config;
+    if (!folder) return;
+    try {
+      const m = parseManifest(await this.backend.readText(folder, "atrium.json"));
+      if (m?.id === id) await this.backend.writeText(folder, "atrium.json", manifestText({ id, name: next, relay: m.relay }));
+    } catch (e) {
+      console.warn("Couldn't update the name in the shared folder", e);
+    }
   }
 
   async start(): Promise<void> {

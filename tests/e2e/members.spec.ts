@@ -36,3 +36,34 @@ test("an admin removes someone: they see nothing new, the rest move to a new key
   await expect(ann.getByTestId("message").filter({ hasText: "and back" })).toBeVisible();
   await expect(cy.getByText("after the change")).toHaveCount(0);
 });
+
+test("an admin renames the workspace for everyone, and the folder keeps its name", async ({ browser }) => {
+  const ann = await person(browser);
+  await startWorkspace(ann, "Ann");
+  const invite = await copyFromSettings(ann, "Copy link");
+  const bo = await person(browser);
+  await join(bo, invite, "Bo");
+
+  await ann.getByRole("button", { name: "Workspace: Studio" }).click();
+  await ann.getByRole("menuitem", { name: "Rename Studio…" }).click();
+  const dialog = ann.getByRole("dialog", { name: "Rename workspace" });
+  await expect(dialog).toContainText("The shared folder keeps its own name.");
+  await dialog.getByLabel("Name").fill("Two Embers");
+  await dialog.getByRole("button", { name: "Rename" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(ann.getByRole("button", { name: "Workspace: Two Embers" })).toBeVisible();
+  await expect(bo.getByRole("button", { name: "Workspace: Two Embers" })).toBeVisible();
+
+  // Someone who joins later with the old invite gets the new name; only admins can change it.
+  const cy = await person(browser);
+  await join(cy, invite, "Cy");
+  await cy.getByRole("button", { name: "Workspace: Two Embers" }).click();
+  await expect(cy.getByRole("menuitem", { name: "Invite people…" })).toBeVisible();
+  await expect(cy.getByRole("menuitem", { name: /Rename/ })).toHaveCount(0);
+
+  // It stays after a restart, and the folder's own record of it follows.
+  await ann.reload();
+  await expect(ann.getByRole("button", { name: "Workspace: Two Embers" })).toBeVisible();
+  const manifest = await ann.evaluate(() => Object.keys(localStorage).filter((k) => k.endsWith("atrium.json")).map((k) => localStorage.getItem(k)).find((t) => t?.includes('"relay"')));
+  expect(JSON.parse(manifest ?? "{}").name).toBe("Two Embers");
+});

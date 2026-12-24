@@ -48,6 +48,15 @@ describe("members", () => {
     expect(buildView([...base(), makeAdmin, remove, restore]).members.removed.size).toBe(0);
   });
 
+  it("lets admins rename the workspace for everyone, and nobody else", () => {
+    const name = (n: string, when: number, by: string) => signEvent({ kind: "member", room: "workspace", content: "", tags: [["name", n]], at: at + when }, by);
+    expect(buildView(base()).members.name).toBeNull();
+    const makeAdmin = signEvent({ kind: "member", room: "workspace", content: "", tags: [["admin", BO, "1"]], at: at + 20 }, ann);
+    const events = [...base(), name("Two\n Embers ", 10, ann), name("Not yet", 11, bo), name("  ", 12, ann)];
+    expect(buildView(events).members.name).toBe("Two  Embers");
+    expect(buildView([...events, makeAdmin, name("Lamplight", 21, bo), name("Nope", 22, cy)]).members.name).toBe("Lamplight");
+  });
+
   it("seals a new key for each remaining computer, and only admins' changes count", () => {
     const key = newWorkspaceKey();
     const draft = keyDraft(ann, key, 1, [ANN, BO]);
