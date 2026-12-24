@@ -211,6 +211,7 @@ button.room-purpose {
   color: var(--ui-text-faint);
   font-size: var(--ui-text-xs);
   line-height: 22px;
+  white-space: nowrap;
 }
 
 .message:hover > .message-gutter .message-time-hover {

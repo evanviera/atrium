@@ -157,6 +157,13 @@
   cursor: pointer;
 }
 
+/* The reset above would take the name's weight and color away. */
+.person-btn.message-author {
+  color: var(--ui-text-strong);
+  font-weight: var(--ui-weight-semibold);
+}
+
+.person-btn.message-author:hover,
 .person-btn:hover .message-author {
   text-decoration: underline;
 }

@@ -20,7 +20,7 @@ export function PeopleView({ ws, onMessage }: { ws: WorkspaceState; onMessage(pe
           </p>
         </div>
       </header>
-      <div className="messages people-list">
+      <div className="messages people-page">
         {people.map((p) => {
           const status = liveStatus(p);
           const seen = view.lastSeen.get(p.pubkey);
