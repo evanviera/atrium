@@ -24,6 +24,8 @@ interface Props {
   onFolder(): void;
   onSwitch(id: string): void;
   onAddWorkspace(): void;
+  /** Rename the open workspace for everyone. Only for the owner and admins. */
+  onRename?(): void;
   layout: SidebarLayout;
   onLayout(l: SidebarLayout): void;
   /** Threads you're in: any at all, and any with replies you haven't seen. */
@@ -34,7 +36,7 @@ interface Props {
 
 const STATUS_TEXT = { live: "Connected", connecting: "Connecting…", offline: "Offline. Messages send when you're back." } as const;
 
-export function Sidebar({ ws, config, workspaces, room, onRoom, onNewChannel, onNewDm, onSettings, onInvite, onFolder, onSwitch, onAddWorkspace, layout, onLayout, threads, onRoomMenu }: Props) {
+export function Sidebar({ ws, config, workspaces, room, onRoom, onNewChannel, onNewDm, onSettings, onInvite, onFolder, onSwitch, onAddWorkspace, onRename, layout, onLayout, threads, onRoomMenu }: Props) {
   const { view, me, isUnread, status } = ws;
   const starred = layout.starred;
   const allChannels = arrange(view.channels.filter((c) => !c.archived), layout.order);
@@ -118,6 +120,7 @@ export function Sidebar({ ws, config, workspaces, room, onRoom, onNewChannel, on
             y: r.bottom + 4,
             items: [
               ...workspaces.map((w) => ({ label: w.name, checked: w.id === config.id, onPick: () => w.id !== config.id && onSwitch(w.id) })),
+              ...(onRename ? [{ label: `Rename ${config.name}…`, icon: "edit" as const, divider: true, onPick: onRename }] : []),
               { label: "Add a workspace…", icon: "plus", divider: true, onPick: onAddWorkspace },
               { label: "Invite people…", icon: "users", onPick: onInvite },
               { label: "Settings…", icon: "settings", onPick: onSettings }

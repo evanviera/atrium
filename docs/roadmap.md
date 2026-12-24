@@ -74,6 +74,12 @@ Evan, Dec 24: pop-up notifications. Design in [plan.md](plan.md#milestone-6-07-n
 - [x] Pictures no longer grow while you scroll; messages written offline always go out
 - [x] Release 0.7.0, with a relay deploy for online dots
 
+## Workspace names
+
+Evan, Dec 24: switch projects from the top left in every app, and rename them without renaming the folder.
+
+- [x] Rename a workspace for everyone (its name at the top left, or Settings › Workspace); the owner and admins. Atrium already switched from there
+
 ## Later
 
 - [x] Locus board previews (needs Locus 0.6 board links)

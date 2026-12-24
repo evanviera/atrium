@@ -35,7 +35,7 @@ export function startPages(backend: Backend, session: Session, folder: string): 
     if (pageWriter(session.view, session.events.values()) !== session.me) return;
     busy = true;
     try {
-      for (const page of buildPages(session.view, session.config.name)) {
+      for (const page of buildPages(session.view, session.name)) {
         const h = hashText(page.text);
         if (written[page.path] === h) continue;
         await backend.writeText(folder, page.path, page.text);

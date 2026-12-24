@@ -11,10 +11,12 @@ interface Props {
   config: WorkspaceConfig;
   onUpdate(patch: Partial<WorkspaceConfig>): void;
   onLeave(): void;
+  /** Rename it for everyone. Only for the owner and admins. */
+  onRename?(): void;
 }
 
 /** Settings > Workspace: the shared folder, the relay, and leaving. */
-export function SettingsWorkspace({ backend, ws, config, onUpdate, onLeave }: Props) {
+export function SettingsWorkspace({ backend, ws, config, onUpdate, onLeave, onRename }: Props) {
   const [note, setNote] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
 
@@ -36,6 +38,18 @@ export function SettingsWorkspace({ backend, ws, config, onUpdate, onLeave }: Pr
   return (
     <section>
       <h3>{config.name}</h3>
+      <div className="field">
+        <span>Name</span>
+        <div className="folder-row">
+          <span>{config.name}</span>
+          {onRename && (
+            <button className="btn" onClick={onRename}>
+              Rename…
+            </button>
+          )}
+        </div>
+        {!onRename && <small className="muted">The owner and admins can rename it.</small>}
+      </div>
       <div className="field">
         <span>Shared folder</span>
         <div className="folder-row">

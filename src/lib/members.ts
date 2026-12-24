@@ -11,6 +11,9 @@ import { tag, WORKSPACE_ROOM } from "./events.js";
 //   back: ["restore", person]. Nobody removes the owner.
 // - Anyone can unlink one of their own computers; admins can unlink any:
 //   ["unlink", device].
+// - Admins name the workspace for everyone: ["name", name]. It's a tag here,
+//   not a kind of its own, so an app too old to know it still keeps the event
+//   and shows the name once it updates.
 // Each event counts only if its author had the right at that moment.
 
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -24,6 +27,13 @@ export interface Members {
   unlinked: Map<string, number>;
   /** Emails an admin invited (["invite", email]; ["uninvite", email] takes it back). */
   invited: Set<string>;
+  /** What an admin renamed the workspace to; null while it has the name it was made with. */
+  name: string | null;
+}
+
+/** A workspace name as it's kept: one line, at most 40 characters. "" if there's nothing left. */
+export function cleanWorkspaceName(name: string): string {
+  return name.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, 40).trim();
 }
 
 /** The person behind the earliest workspace event: the owner of a 0.1 workspace. */
@@ -33,7 +43,7 @@ export function guessOwner(sorted: AtriumEvent[], personOf: Map<string, string>)
 }
 
 export function resolveMembers(sorted: AtriumEvent[], personOf: Map<string, string>, owner: string | null): Members {
-  const m: Members = { owner, admins: new Set(), removed: new Map(), unlinked: new Map(), invited: new Set() };
+  const m: Members = { owner, admins: new Set(), removed: new Map(), unlinked: new Map(), invited: new Set(), name: null };
   const who = (d: string) => personOf.get(d) ?? d;
   for (const e of sorted) {
     if (e.kind !== "member" || e.room !== WORKSPACE_ROOM) continue;
@@ -47,6 +57,10 @@ export function resolveMembers(sorted: AtriumEvent[], personOf: Map<string, stri
       if ((t[0] === "invite" || t[0] === "uninvite") && isAdmin && target && target.length <= 200) {
         if (t[0] === "invite") m.invited.add(target.toLowerCase());
         else m.invited.delete(target.toLowerCase());
+        continue;
+      }
+      if (t[0] === "name" && isAdmin) {
+        m.name = cleanWorkspaceName(target ?? "") || m.name;
         continue;
       }
       if (!target || !HEX64.test(target)) continue;
