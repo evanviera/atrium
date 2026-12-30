@@ -118,6 +118,10 @@ export interface WorkspaceView {
   removedProfiles: Profile[];
   /** Person -> the email they signed in with (checked against the relay's key). */
   emails: Map<string, string>;
+  /** Person -> their recovery code's public key here, and when they made the code. */
+  recovery: Map<string, { pub: string; made: number }>;
+  /** Every invite link's and recovery code's public key there has been (locks.ts). */
+  lockPubs: Set<string>;
   channels: Channel[];
   profiles: Map<string, Profile>;
   /** Top-level messages per room, oldest first. */
@@ -204,6 +208,32 @@ export function resolveAccounts(sorted: AtriumEvent[], personOf: Map<string, str
   return emails;
 }
 
+/** Recovery codes, from ["rk", public key, made] on profiles; ["rk", ""] takes
+ *  it back. A person's newest code counts, whichever of their computers said
+ *  it. Unlinking one of their computers ends the code: that computer knew it. */
+function resolveRecovery(sorted: AtriumEvent[], members: Members, who: (e: AtriumEvent) => string, personOf: Map<string, string>): { recovery: Map<string, { pub: string; made: number }>; seen: Set<string> } {
+  const recovery = new Map<string, { pub: string; made: number }>();
+  const seen = new Set<string>();
+  const latest = new Map<string, number>();
+  for (const e of sorted) {
+    if (e.kind !== "profile" || e.room !== WORKSPACE_ROOM) continue;
+    const t = e.tags.find((x) => x[0] === "rk");
+    if (!t) continue;
+    const made = Math.min(Number(t[2]) || 0, e.at);
+    const ok = /^[0-9a-f]{64}$/.test(t[1] ?? "");
+    if (ok) seen.add(t[1]);
+    if (made < (latest.get(who(e)) ?? 0)) continue;
+    latest.set(who(e), made);
+    if (ok) recovery.set(who(e), { pub: t[1], made });
+    else recovery.delete(who(e));
+  }
+  for (const [device, at] of members.unlinked) {
+    const p = personOf.get(device) ?? device;
+    if ((recovery.get(p)?.made ?? Infinity) <= at) recovery.delete(p);
+  }
+  return { recovery, seen };
+}
+
 /** `owner`: the workspace's owner when this computer knows it (from the
  *  invite, or pinned earlier); otherwise it's worked out from the history. */
 export function buildView(events: Iterable<AtriumEvent>, owner: string | null = null, relayKey: string | null = null): WorkspaceView {
@@ -214,6 +244,8 @@ export function buildView(events: Iterable<AtriumEvent>, owner: string | null = 
   // A removed person's later events, and an unlinked computer's, don't count.
   const sorted = all.filter((e) => stillCounts(members, e, personOf.get(e.pubkey) ?? e.pubkey));
   const who = (e: AtriumEvent) => personOf.get(e.pubkey) ?? e.pubkey;
+  const { recovery, seen: lockPubs } = resolveRecovery(sorted, members, who, personOf);
+  for (const e of all) if (e.kind === "member") for (const t of e.tags) if (t[0] === "invite" && /^[0-9a-f]{64}$/.test(t[2] ?? "")) lockPubs.add(t[2]);
   const devices = new Map<string, string[]>();
   for (const e of sorted) {
     if (members.unlinked.has(e.pubkey)) continue;
@@ -372,7 +404,7 @@ export function buildView(events: Iterable<AtriumEvent>, owner: string | null = 
     removedProfiles.push(profiles.get(p) ?? { pubkey: p, name: `Someone (${p.slice(0, 6)})` });
     profiles.delete(p);
   }
-  return { personOf, devices, members, removedProfiles, emails, channels: channelList, profiles, rooms, now, latest, limn, emoji, lastSeen };
+  return { personOf, devices, members, removedProfiles, emails, recovery, lockPubs, channels: channelList, profiles, rooms, now, latest, limn, emoji, lastSeen };
 }
 
 /** A message or reply in a room, by id. */

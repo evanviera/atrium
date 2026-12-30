@@ -27,6 +27,8 @@ export interface Members {
   unlinked: Map<string, number>;
   /** Emails an admin invited (["invite", email]; ["uninvite", email] takes it back). */
   invited: Set<string>;
+  /** Invited email -> the public key its invite link's secret opens (["invite", email, key]). */
+  inviteLocks: Map<string, string>;
   /** What an admin renamed the workspace to; null while it has the name it was made with. */
   name: string | null;
 }
@@ -43,7 +45,7 @@ export function guessOwner(sorted: AtriumEvent[], personOf: Map<string, string>)
 }
 
 export function resolveMembers(sorted: AtriumEvent[], personOf: Map<string, string>, owner: string | null): Members {
-  const m: Members = { owner, admins: new Set(), removed: new Map(), unlinked: new Map(), invited: new Set(), name: null };
+  const m: Members = { owner, admins: new Set(), removed: new Map(), unlinked: new Map(), invited: new Set(), inviteLocks: new Map(), name: null };
   const who = (d: string) => personOf.get(d) ?? d;
   for (const e of sorted) {
     if (e.kind !== "member" || e.room !== WORKSPACE_ROOM) continue;
@@ -55,8 +57,12 @@ export function resolveMembers(sorted: AtriumEvent[], personOf: Map<string, stri
     for (const t of e.tags) {
       const target = t[1];
       if ((t[0] === "invite" || t[0] === "uninvite") && isAdmin && target && target.length <= 200) {
-        if (t[0] === "invite") m.invited.add(target.toLowerCase());
-        else m.invited.delete(target.toLowerCase());
+        const email = target.toLowerCase();
+        if (t[0] === "invite") m.invited.add(email);
+        else m.invited.delete(email);
+        // The latest link is the one that counts.
+        if (t[0] === "invite" && HEX64.test(t[2] ?? "")) m.inviteLocks.set(email, t[2]);
+        else m.inviteLocks.delete(email);
         continue;
       }
       if (t[0] === "name" && isAdmin) {

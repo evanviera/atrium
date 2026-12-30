@@ -80,6 +80,18 @@ Evan, Dec 24: switch projects from the top left in every app, and rename them wi
 
 - [x] Rename a workspace for everyone (its name at the top left, or Settings › Workspace); the owner and admins. Atrium already switched from there
 
+## Joining right away (0.9)
+
+Evan, Dec 30: nobody should have to wait for a teammate's computer to be online. Design in [plan.md](plan.md#joining-right-away-09).
+
+- [x] An invited person's own link gets them straight in; the relay never sees it
+- [x] A recovery code for your own new computer (Settings › You)
+- [x] Locked copies follow every key change
+- [x] Newcomers see the channels and people at once, without the shared folder
+- [x] forme.md page for join links (forme-website)
+- [ ] Deploy the relay, then release
+- [ ] Try on a real Mac: a join link opening Atrium
+
 ## Later
 
 - [x] Locus board previews (needs Locus 0.6 board links)

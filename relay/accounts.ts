@@ -7,8 +7,10 @@ import { attestationBytes, normalizeEmail, requestBytes, validWorkspace } from "
 // The account service: it proves you own an email (a 6-digit code) and then
 // signs a short statement that a computer's key belongs to that email. It
 // also remembers which workspaces each email was invited to or is in (id,
-// name, relay, owner), so a new computer can find them. It never sees
-// messages or workspace keys. Shared by the Worker and the dev relay.
+// name, relay, owner), so a new computer can find them, and keeps locked
+// copies of workspace keys for people who come in while nobody is online
+// (src/lib/locks.ts). It can't open those, and never sees messages or a
+// workspace key. Shared by the Worker and the dev relay.
 
 export interface AccountStore {
   get<T>(key: string): Promise<T | undefined>;
@@ -25,6 +27,27 @@ const MAX_TRIES = 5;
 const MAX_CODES_PER_HOUR = 5;
 const MAX_WORKSPACES = 50;
 const REQ_SKEW_MS = 5 * 60_000;
+const INVITE_LOCK_MS = 14 * 24 * 3600_000;
+const MAX_LOCKS_PER_DAY = 100;
+const MAX_RELOCK = 40;
+/** A workspace's starter (src/lib/starter.ts), sealed, in base64. */
+const MAX_STARTER = 250_000;
+const MAX_STARTERS_PER_DAY = 300;
+const HEX64 = /^[0-9a-f]{64}$/;
+
+/** A locked copy of a workspace key, under the public key it's locked for. */
+interface Lock {
+  /** Only this email gets it. */
+  email: string;
+  box: string;
+  epoch: number;
+  /** Hash of the token that may replace or drop it: someone who holds the key inside can work it out. */
+  write: string;
+  /** Invites only: when it stops working. A recovery code's box stays. */
+  until?: number;
+  /** Invites only: the one computer that used it. */
+  usedBy?: string;
+}
 
 interface PendingCode {
   hash: string;
@@ -150,9 +173,105 @@ export class Accounts {
     await this.mailer.send(
       to,
       `${fromName} invited you to ${ws.name} on Atrium`,
-      `${fromName} (${from}) invited you to ${ws.name}, a team chat on Atrium.\n\nGet Atrium at https://forme.md, open it and sign in with this email (${to}). The invite will be waiting.\n`
+      `${fromName} (${from}) invited you to ${ws.name}, a team chat on Atrium.\n\nGet Atrium at https://forme.md, open it and sign in with this email (${to}). The invite will be waiting.\n${body.link === true ? `\n${fromName} also has an invite link for you. Open it once Atrium is installed to get in right away. It isn't in this email on purpose: it unlocks the team's messages, which Atrium's server can't read.\n` : ""}`
     );
     return { ok: true };
+  }
+
+  private tokenHash(token: unknown): string {
+    if (typeof token !== "string" || !HEX64.test(token)) throw new Problem(400, "Bad request");
+    return bytesToHex(sha256(utf8ToBytes(`atrium-lock-token:${token}`)));
+  }
+
+  /** Keep a locked box for an email: an invite's (someone else's email; works
+   *  once, for two weeks) or this person's own recovery code's. */
+  async lock(body: Json, now = Date.now()): Promise<Json> {
+    const from = this.signedEmail("/auth/lock", body, now);
+    const email = body.email === undefined ? from : normalizeEmail(body.email);
+    const { pub, box, epoch } = body;
+    if (!email || typeof pub !== "string" || !HEX64.test(pub) || !validBox(box) || !validEpoch(epoch)) throw new Problem(400, "Bad request");
+    const write = this.tokenHash(body.write);
+    const invite = body.email !== undefined;
+    const prev = await this.store.get<Lock>(`lock:${pub}`);
+    if (prev) {
+      // Your own box is yours to replace (not with an older key); an invite's needs the key that's in it.
+      const mine = !invite && prev.until === undefined && prev.email === from && prev.epoch <= epoch;
+      if (!mine && prev.write !== write) throw new Problem(409, "That's already in use.");
+    }
+    if (invite) {
+      const key = `locks-made:${from}`;
+      const made = ((await this.store.get<number[]>(key)) ?? []).filter((t) => now - t < 86400_000);
+      if (made.length >= MAX_LOCKS_PER_DAY) throw new Problem(429, "That's a lot of invites for one day. Try again tomorrow.");
+      await this.store.put(key, [...made, now]);
+    }
+    await this.store.put(`lock:${pub}`, { email, box, epoch, write, ...(invite ? { until: now + INVITE_LOCK_MS } : {}) } satisfies Lock);
+    return { ok: true };
+  }
+
+  /** Hand a box to the email it's for. An invite's goes to one computer only. */
+  async unlock(body: Json, now = Date.now()): Promise<Json> {
+    const email = this.signedEmail("/auth/unlock", body, now);
+    if (typeof body.pub !== "string" || !HEX64.test(body.pub)) throw new Problem(400, "Bad request");
+    const id = `lock:${body.pub}`;
+    const lock = await this.store.get<Lock>(id);
+    // The same answer whether it's missing, spent or somebody else's.
+    if (!lock || lock.email !== email) return { box: null };
+    if (lock.until !== undefined) {
+      if (lock.until < now) {
+        await this.store.delete(id);
+        return { box: null };
+      }
+      const device = (body.att as Attestation).device;
+      if (lock.usedBy && lock.usedBy !== device) return { box: null };
+      if (!lock.usedBy) await this.store.put(id, { ...lock, usedBy: device } satisfies Lock);
+    }
+    return { box: lock.box };
+  }
+
+  /** The workspace key changed: replace boxes with ones that hold the new key,
+   *  and drop those nobody should open. Any teammate's computer may ask,
+   *  signed in or not; it shows it holds the key that's in each box. */
+  async relock(body: Json, now = Date.now()): Promise<Json> {
+    const { writes, items, drop, epoch } = body as { writes?: unknown; items?: unknown; drop?: unknown; epoch?: unknown };
+    if (!Array.isArray(writes) || writes.length > 20 || !Array.isArray(items) || items.length > MAX_RELOCK || !Array.isArray(drop) || drop.length > MAX_RELOCK || !validEpoch(epoch)) throw new Problem(400, "Bad request");
+    const held = new Set(writes.map((w) => this.tokenHash(w)));
+    const write = this.tokenHash(body.write);
+    for (const pub of drop) {
+      if (typeof pub !== "string" || !HEX64.test(pub)) continue;
+      const lock = await this.store.get<Lock>(`lock:${pub}`);
+      if (lock && held.has(lock.write)) await this.store.delete(`lock:${pub}`);
+    }
+    for (const item of items as { pub?: unknown; box?: unknown }[]) {
+      if (!item || typeof item.pub !== "string" || !HEX64.test(item.pub) || !validBox(item.box)) continue;
+      const id = `lock:${item.pub}`;
+      const lock = await this.store.get<Lock>(id);
+      if (!lock || !held.has(lock.write)) continue;
+      if (lock.until !== undefined && lock.until < now) await this.store.delete(id);
+      else if (epoch > lock.epoch) await this.store.put(id, { ...lock, box: item.box, epoch, write } satisfies Lock);
+    }
+    return { ok: true };
+  }
+
+  /** Keep what a newcomer needs to see a workspace, sealed with its key. Found
+   *  by a token only someone with that key can make. */
+  async starter(body: Json, now = Date.now()): Promise<Json> {
+    const from = this.signedEmail("/auth/starter", body, now);
+    const { box, old } = body;
+    if (typeof box !== "string" || box.length > MAX_STARTER || !/^[A-Za-z0-9+/=]+$/.test(box) || !Array.isArray(old) || old.length > 20) throw new Problem(400, "Bad request");
+    const id = this.tokenHash(body.write);
+    const key = `starters-kept:${from}`;
+    const day = Math.floor(now / 86400_000);
+    const kept = (await this.store.get<{ day: number; n: number }>(key)) ?? { day, n: 0 };
+    const n = kept.day === day ? kept.n + 1 : 1;
+    if (n > MAX_STARTERS_PER_DAY) throw new Problem(429, "Too many changes for one day.");
+    await this.store.put(key, { day, n });
+    await this.store.put(`starter:${id}`, box);
+    for (const t of old) if (this.tokenHash(t) !== id) await this.store.delete(`starter:${this.tokenHash(t)}`);
+    return { ok: true };
+  }
+
+  async getStarter(body: Json): Promise<Json> {
+    return { box: (await this.store.get<string>(`starter:${this.tokenHash(body.write)}`)) ?? null };
   }
 
   async handle(path: string, body: Json, now = Date.now()): Promise<Json> {
@@ -169,6 +288,16 @@ export class Accounts {
         return this.forget(body, now);
       case "/auth/invite":
         return this.invite(body, now);
+      case "/auth/lock":
+        return this.lock(body, now);
+      case "/auth/unlock":
+        return this.unlock(body, now);
+      case "/auth/relock":
+        return this.relock(body, now);
+      case "/auth/starter":
+        return this.starter(body, now);
+      case "/auth/starter/get":
+        return this.getStarter(body);
     }
     throw new Problem(404, "Not found");
   }
@@ -181,6 +310,14 @@ export class Problem extends Error {
   ) {
     super(message);
   }
+}
+
+function validBox(v: unknown): v is string {
+  return typeof v === "string" && v.length <= 600 && /^[A-Za-z0-9+/=]+$/.test(v);
+}
+
+function validEpoch(v: unknown): v is number {
+  return Number.isInteger(v) && (v as number) >= 0;
 }
 
 function requestText(path: string, body: Json): string {
@@ -208,7 +345,7 @@ export async function accountsResponse(accounts: Accounts, request: Request): Pr
   if (request.method !== "POST") return new Response("POST only", { status: 405, headers: cors });
   try {
     const text = await request.text();
-    if (text.length > 20_000) throw new Problem(413, "Too big");
+    if (text.length > (path === "/auth/starter" ? MAX_STARTER + 10_000 : 20_000)) throw new Problem(413, "Too big");
     return Response.json(await accounts.handle(path, JSON.parse(text)), { headers: cors });
   } catch (e) {
     const status = e instanceof Problem ? e.status : 400;

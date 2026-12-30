@@ -1,4 +1,5 @@
 import type { Account } from "./lib/account";
+import type { Recovery } from "./lib/locks";
 
 /** A workspace this device has joined. Kept on the device, never in the shared folder. */
 export interface WorkspaceConfig {
@@ -19,6 +20,16 @@ export interface WorkspaceConfig {
   setup?: { name: string; createGeneral: boolean; linkTo?: { person: string; token: string } };
   /** Link codes this device has handed out and not seen used yet. */
   linkTokens?: string[];
+  /** The secret from an invite link, until it has let this computer in (lib/locks.ts). */
+  joinSecret?: string;
+  /** The invite link's lock, once used, until the service has dropped it. */
+  usedInvite?: string;
+  /** Given this key by someone else, who may not have had the latest one. Off once a key is sealed for this computer. */
+  givenKey?: boolean;
+  /** Waiting for a workspace key at least this new. */
+  minEpoch?: number;
+  /** Keys from before the last change, until the locked copies hold the new one. */
+  oldKeys?: string[];
 }
 
 export interface AppConfig {
@@ -26,6 +37,8 @@ export interface AppConfig {
   current: string | null;
   /** This computer's sign-in, if it has one. */
   account?: Account;
+  /** Your recovery code, on the computers that know it. */
+  recovery?: Recovery;
 }
 
 export type Theme = "dark" | "graphite" | "storm" | "ash" | "fog" | "light";

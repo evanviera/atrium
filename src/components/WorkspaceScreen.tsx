@@ -18,7 +18,9 @@ import { limnNames, parseLimnCard } from "../lib/formeLinks.js";
 import type { Account } from "../lib/account";
 import { rememberWorkspace } from "../lib/account.js";
 import { JoinWaiting } from "./JoinWaiting.js";
+import type { Recovery } from "../lib/locks";
 import { useLobbyHost } from "./useLobby.js";
+import { useLocks } from "./useLocks.js";
 import { usePairing } from "./usePairing.js";
 import { QuickSwitcher } from "./QuickSwitcher.js";
 import { RenameWorkspace } from "./RenameWorkspace.js";
@@ -44,6 +46,8 @@ interface Props {
   config: WorkspaceConfig;
   account?: Account;
   onAccount(account: Account): void;
+  recovery?: Recovery;
+  onRecovery(r: Recovery | undefined): void;
   workspaces: WorkspaceConfig[];
   prefs: Prefs;
   setPrefs(p: Prefs): void;
@@ -63,13 +67,13 @@ export const PEOPLE = "people";
 const VIEWS = [CATCH_UP, SEARCH, SAVED, THREADS, PEOPLE];
 
 export function WorkspaceScreen(props: Props) {
-  const { config, secret, account, onUpdate, onLeave } = props;
-  // Joined by signing in: wait for a teammate's computer to send the key.
-  if (!config.key) return <JoinWaiting config={config} secret={secret} account={account} onKey={(key, epoch) => onUpdate({ key, epoch, relaySeq: 0 })} onCancel={onLeave} />;
+  const { config, secret, account, recovery, onRecovery, onUpdate, onLeave } = props;
+  // Joined by signing in: no key yet.
+  if (!config.key) return <JoinWaiting config={config} secret={secret} account={account} recovery={recovery} onRecovery={onRecovery} onKey={onUpdate} onCancel={onLeave} />;
   return <OpenWorkspace {...props} />;
 }
 
-function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces, prefs, setPrefs, jump, onSwitch, onAddWorkspace, onUpdate, onLeave }: Props) {
+function OpenWorkspace({ backend, secret, config, account, onAccount, recovery, onRecovery, workspaces, prefs, setPrefs, jump, onSwitch, onAddWorkspace, onUpdate, onLeave }: Props) {
   const roomKey = `atrium:room:${config.id}`;
   const [room, setRoomState] = useState<string>(() => localStorage.getItem(roomKey) ?? "general");
   const [dialog, setDialog] = useState<"settings" | "channel" | "dm" | "switch" | "rename" | null>(null);
@@ -87,10 +91,11 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
     room,
     (seq) => onUpdate({ relaySeq: seq }),
     (linkTokens) => onUpdate({ linkTokens }),
-    (grant) => onUpdate({ key: grant.key, epoch: grant.epoch, relaySeq: 0 })
+    (grant) => onUpdate({ key: grant.key, epoch: grant.epoch, relaySeq: 0, givenKey: undefined, oldKeys: [...(config.oldKeys ?? []), config.key].slice(-10) })
   );
   const { view, me, publish } = ws;
   useLobbyHost(ws, config, secret);
+  useLocks(ws, config, secret, account, recovery, onUpdate, onRecovery);
   // Limn on this computer: its vault folders (for previews) and the updates it posts here.
   const shell = useShell(ws, config.id, prefs, room, (r) => setRoom(r), CATCH_UP);
   const [roomMenu, setRoomMenu] = useState<MenuAt | null>(null);
@@ -283,6 +288,7 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
       {firstRun && !dialog && !ws.loading && (
         <FirstRun
           name={config.name}
+          recovery={!!account && !recovery && !view.recovery.has(me)}
           onClose={() => {
             setWelcomed(config.id);
             setFirstRun(false);
@@ -303,6 +309,9 @@ function OpenWorkspace({ backend, secret, config, account, onAccount, workspaces
           onRename={rename}
           account={account}
           onAccount={onAccount}
+          recovery={recovery}
+          onRecovery={onRecovery}
+          several={workspaces.length > 1}
           secret={secret}
           onClose={() => setDialog(null)}
         />

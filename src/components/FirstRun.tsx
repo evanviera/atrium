@@ -7,7 +7,7 @@ const CMD = MAC ? "⌘" : "Ctrl+";
 const ALT = MAC ? "⌥" : "Alt+";
 
 /** Shown once per workspace on this computer: what Atrium is and the few keys worth knowing. */
-export function FirstRun({ name, onClose }: { name: string; onClose(): void }) {
+export function FirstRun({ name, recovery, onClose }: { name: string; /** Suggest making a recovery code. */ recovery: boolean; onClose(): void }) {
   return (
     <Dialog title={`Welcome to ${name}`} onClose={onClose}>
       <div className="dialog-body first-run">
@@ -32,6 +32,14 @@ export function FirstRun({ name, onClose }: { name: string; onClose(): void }) {
               Set a <strong>status</strong> and picture in Settings so people know when you're away.
             </span>
           </li>
+          {recovery && (
+            <li>
+              <Icon name="bookmark" />
+              <span>
+                Make a <strong>recovery code</strong> in Settings, so you can get in on a new computer even when nobody else is online.
+              </span>
+            </li>
+          )}
         </ul>
         <dl className="first-run-keys">
           <dt>{CMD}K</dt>

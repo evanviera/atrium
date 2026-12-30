@@ -4,6 +4,8 @@ import type { WorkspaceState } from "./useWorkspace";
 import type { Account } from "../lib/account";
 import { WORKSPACE_ROOM } from "../lib/events.js";
 import { makeInvite } from "../lib/invite.js";
+import type { Recovery } from "../lib/locks";
+import { RecoveryCode } from "./RecoveryCode.js";
 import { PicSetting } from "./PicSetting.js";
 import { SignIn } from "./SignIn.js";
 import { StatusSetting } from "./StatusSetting.js";
@@ -14,10 +16,13 @@ interface Props {
   account?: Account;
   onAccount(account: Account): void;
   secret: string;
+  recovery?: Recovery;
+  onRecovery(r: Recovery | undefined): void;
+  several: boolean;
 }
 
 /** Settings > You: name, picture, status, account and your computers. */
-export function SettingsYou({ ws, config, account, onAccount, secret }: Props) {
+export function SettingsYou({ ws, config, account, onAccount, secret, recovery, onRecovery, several }: Props) {
   const [signingIn, setSigningIn] = useState(false);
   const myName = ws.view.profiles.get(ws.me)?.name ?? "";
   const [name, setName] = useState(myName);
@@ -63,6 +68,7 @@ export function SettingsYou({ ws, config, account, onAccount, secret }: Props) {
           </div>
         )}
       </div>
+      {account && account.relay === config.relay && <RecoveryCode ws={ws} recovery={recovery} onRecovery={onRecovery} several={several} />}
       <div className="field">
         <span>Your computers</span>
         <div className="folder-row">
@@ -96,7 +102,7 @@ export function SettingsYou({ ws, config, account, onAccount, secret }: Props) {
             ))}
           </ul>
         )}
-        {unlinking && <small className="muted">That computer stops getting anything new here, and the invite link changes. Messages already on it stay there.</small>}
+        {unlinking && <small className="muted">That computer stops getting anything new here, and the invite link changes. Messages already on it stay there.{ws.view.recovery.has(ws.me) && " Your recovery code stops working too, so make a new one after."}</small>}
         {linkCode && <small className="muted">Link code copied. On your other computer, open Atrium, choose Join with an invite and paste it. It works once, and only while this computer is online or next opens Atrium.</small>}
       </div>
     </section>

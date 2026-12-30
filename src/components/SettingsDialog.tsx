@@ -4,6 +4,7 @@ import type { WorkspaceConfig } from "../types";
 import type { Prefs } from "../lib/prefs";
 import type { WorkspaceState } from "./useWorkspace";
 import type { Account } from "../lib/account";
+import type { Recovery } from "../lib/locks";
 import { Dialog } from "./Dialog.js";
 import type { IconName } from "./Icon";
 import { Icon } from "./Icon.js";
@@ -42,11 +43,14 @@ interface Props {
   onClose(): void;
   account?: Account;
   onAccount(account: Account): void;
+  recovery?: Recovery;
+  onRecovery(r: Recovery | undefined): void;
+  several: boolean;
   secret: string;
 }
 
 /** Settings: a list of sections, and the one you picked beside it. */
-export function SettingsDialog({ start, backend, ws, config, prefs, setPrefs, pairedLimn, onUpdate, onLeave, onRename, onClose, account, onAccount, secret }: Props) {
+export function SettingsDialog({ start, backend, ws, config, prefs, setPrefs, pairedLimn, onUpdate, onLeave, onRename, onClose, account, onAccount, recovery, onRecovery, several, secret }: Props) {
   const [at, setAt] = useState(start);
   const move = (e: React.KeyboardEvent) => {
     const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? SECTIONS.length - 1 : 0;
@@ -70,10 +74,10 @@ export function SettingsDialog({ start, backend, ws, config, prefs, setPrefs, pa
           <p className="version">Atrium {__APP_VERSION__}</p>
         </div>
         <div className="settings" role="tabpanel" aria-label={SECTIONS.find((s) => s.id === at)!.label} key={at}>
-          {at === "you" && <SettingsYou ws={ws} config={config} account={account} onAccount={onAccount} secret={secret} />}
+          {at === "you" && <SettingsYou ws={ws} config={config} account={account} onAccount={onAccount} recovery={recovery} onRecovery={onRecovery} several={several} secret={secret} />}
           {at === "look" && <SettingsLook prefs={prefs} setPrefs={setPrefs} />}
           {at === "notify" && <SettingsNotify backend={backend} prefs={prefs} setPrefs={setPrefs} />}
-          {at === "people" && <PeopleSection ws={ws} config={config} account={account} secret={secret} />}
+          {at === "people" && <PeopleSection backend={backend} ws={ws} config={config} account={account} secret={secret} />}
           {at === "emoji" && <TeamEmojiSettings ws={ws} />}
           {at === "limn" && <SettingsLimn backend={backend} prefs={prefs} setPrefs={setPrefs} pairedLimn={pairedLimn} />}
           {at === "workspace" && <SettingsWorkspace backend={backend} ws={ws} config={config} onUpdate={onUpdate} onLeave={onLeave} onRename={onRename} />}

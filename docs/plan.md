@@ -135,11 +135,12 @@ removing members, Snapback markup and Forme link previews. How each works:
   checks the request: the attestation is good, and the email was invited or
   belongs to someone here who hasn't been removed. Then it sends the
   workspace key sealed for that computer. If nobody's online, the new
-  computer keeps asking.
+  computer keeps asking, or gets in with an invite link or a recovery code
+  (see Joining right away).
 - **Lost every computer?** Sign in on a new one: it joins as you once any
-  teammate's computer is online. A workspace with only you in it can't be
-  recovered this way (no one is left to send the key); its history is still
-  in the shared folder.
+  teammate's computer is online. A workspace with only you in it needs your
+  recovery code (no one is left to send the key); its history is still in the
+  shared folder.
 - A forged invite on the server gets nobody in: teammates' computers check
   the signed invite in the history. The lobby is only as private as the
   workspace id, so a stranger who learned the id could answer a joiner with
@@ -259,6 +260,47 @@ Fixed on the way:
   click meant for Copy link could land on Delete. Submenus now open beside it.
 - **Not yet:** only the open workspace is connected, so other workspaces on
   the computer don't notify.
+
+## Joining right away (0.9)
+
+Evan, Dec 30: waiting for a teammate's computer to be online was "an
+unexpected tradeoff". It came from the relay not holding the workspace key.
+It still doesn't, but now keeps **locked copies** that open with something it
+never sees (`src/lib/locks.ts`, `relay/accounts.ts`).
+
+- **Invited people.** Inviting an email also makes a link
+  (`https://forme.md/open/atrium/join#…`) for the admin to send. The link has
+  no key, only a secret that opens the copy left for that email. It needs both
+  the link and a sign-in with that email, works on one computer and lasts 14
+  days. The invite email comes from our server, so it leaves the link out:
+  putting the secret there would show the server everything it needs.
+- **Your own new computer.** A recovery code (Settings > You): 100 random
+  bits as 20 letters and digits, made on a computer that's in, kept there and
+  wherever you write it down. It covers each workspace once that computer has
+  opened it. It also brings back a workspace with only you in it.
+- **Both secrets are key pairs.** The public half is in the signed record
+  (`["invite", email, key]`, `["rk", key, made]`), so when the workspace key
+  changes, every computer that moves to the new one locks it for everyone who
+  still needs it. Nobody has to know anyone's secret, and it works if the
+  admin goes offline right after.
+- **Who can change a copy.** Only someone holding the key that's in it (or
+  its owner, for a recovery code). Removing someone drops their copy.
+  Unlinking a computer ends that person's code, since that computer knew it.
+- **What you see when you arrive.** The relay only buffers three days, in a room
+  that changes with the key, so a newcomer without the shared folder used to
+  arrive to no channels at all. The account service now also keeps the signed
+  events that set the workspace up (channels, people, admins, team emoji; no
+  messages), sealed with the workspace key and found only by someone who has
+  it (`src/lib/starter.ts`). Older messages still come from the shared folder.
+- **Races.** Someone who comes in just as the key changes sees a key change
+  that isn't sealed for them, and goes back to asking for the newer key.
+- **Asking teammates' computers still works**, at the same time; whichever
+  answers first wins. The screen asks for a link or code after four seconds.
+- **What the server could still do.** It says who owns an email, and
+  teammates' computers let a signed-in, invited email in on its word. So
+  "the relay can't read messages" holds for a relay that's honest or whose
+  data leaks, not for one rewritten to vouch falsely. That was true before
+  this; closing it means people confirming new computers by hand.
 
 ## Not now
 

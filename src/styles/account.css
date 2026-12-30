@@ -46,3 +46,42 @@
   color: var(--ui-text-strong);
   font-weight: var(--ui-weight-semibold);
 }
+
+/* Waiting to be let in: an invite link or a recovery code gets you in now. */
+.join-code {
+  display: grid;
+  gap: var(--ui-space-4);
+  width: min(420px, 100%);
+  text-align: left;
+}
+
+.empty-state .join-code .btn {
+  margin-top: 0;
+}
+
+.join-code input {
+  flex: 1;
+  min-width: 0;
+}
+
+.join-code .field-error {
+  margin: 0;
+}
+
+.recovery-code {
+  color: var(--ui-text-strong);
+  user-select: all;
+}
+
+.btn.start {
+  justify-self: start;
+}
+
+.invite-ready {
+  display: grid;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-4) var(--ui-space-5);
+  background: var(--ui-surface-1);
+  border: 1px solid var(--ui-border-soft);
+  border-radius: var(--ui-radius-sm);
+}
