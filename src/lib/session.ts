@@ -9,7 +9,7 @@ import type { KeyGrant } from "./keys";
 import { keyDraft, latestKeyEvent, openGrant } from "./keys.js";
 import { relayKeyOf } from "./account.js";
 import { startPages } from "./pagesSync.js";
-import { cleanWorkspaceName } from "./members.js";
+import { cleanWorkspaceName, keyTag } from "./members.js";
 import { AGENTS_MD, folderPath, FORMAT_VERSION, isHistoryFile, manifestText, parseManifest } from "./folder.js";
 import type { WorkspaceView } from "./state";
 import { buildView, personOf } from "./state.js";
@@ -108,6 +108,20 @@ export class Session {
     if (!grant || grant.epoch <= (this.config.epoch ?? 0)) return;
     // Our own change: give the old room a moment to take it before we move.
     this.keyTimer = setTimeout(() => !this.stopped && this.onNewKey(grant), e.pubkey === this.me ? 1500 : 0);
+  }
+
+  /** Signed events that came another way (lib/starter.ts): keep those we haven't seen. */
+  async absorb(events: AtriumEvent[]): Promise<void> {
+    if (this.stopped) return;
+    const fresh = this.add(events, false);
+    if (fresh.length) await this.backend.appendCache(this.config.id, fresh.map((e) => JSON.stringify(e)));
+  }
+
+  /** The latest key change, if it's past ours and not sealed for this computer. */
+  missedKey(): number | null {
+    const e = latestKeyEvent(this.events.values(), this.view.members, this.view.personOf);
+    const epoch = e ? keyTag(e) ?? 0 : 0;
+    return e && epoch > (this.config.epoch ?? 0) && !openGrant(e, this.secret, this.me) ? epoch : null;
   }
 
   /** Make a new workspace key and seal it for every computer still in the

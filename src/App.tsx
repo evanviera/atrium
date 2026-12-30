@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import type { Backend } from "./ipc";
 import { getBackend } from "./ipc.js";
 import type { AppConfig, WorkspaceConfig } from "./types";
+import type { Account } from "./lib/account";
+import type { Recovery } from "./lib/locks";
 import type { Prefs } from "./lib/prefs";
 import { applyPrefs, loadPrefs, savePrefs } from "./lib/prefs.js";
 import { Welcome } from "./components/Welcome.js";
@@ -9,6 +11,7 @@ import { WorkspaceScreen } from "./components/WorkspaceScreen.js";
 import { UpdateBar } from "./components/UpdateBar.js";
 import type { MessageLink } from "./lib/messageLinks";
 import { parseMessageLink } from "./lib/messageLinks.js";
+import { parseJoinLink } from "./lib/invite.js";
 
 export default function App() {
   const [backend, setBackend] = useState<Backend | null>(null);
@@ -20,7 +23,29 @@ export default function App() {
   /** A message link to open (clicked in Atrium, or opened from outside). */
   const [jump, setJump] = useState<(MessageLink & { n: number }) | null>(null);
 
+  /** An invite link opened from outside (or clicked in a message). */
+  const [invite, setInvite] = useState<{ url: string; n: number } | null>(null);
+
   useEffect(() => applyPrefs(prefs), [prefs]);
+
+  const openInvite = useCallback((url: string): boolean => {
+    const link = parseJoinLink(url);
+    if (!link) return false;
+    setConfig((c) => {
+      const here = c?.workspaces.find((w) => w.id === link.id);
+      if (!c || !here) {
+        setInvite({ url, n: Date.now() });
+        setAdding(true);
+        return c;
+      }
+      // Already in, or waiting to be: go there (and let the link's secret in).
+      const waiting = !here.key && c.account?.email === link.email;
+      const next = { ...c, current: here.id, workspaces: waiting ? c.workspaces.map((w) => (w === here ? { ...w, joinSecret: link.secret } : w)) : c.workspaces };
+      void backend?.saveConfig(next);
+      return next;
+    });
+    return true;
+  }, [backend]);
 
   // A link to a message in a workspace on this computer opens it here.
   const openMessage = useCallback((url: string): boolean => {
@@ -45,16 +70,16 @@ export default function App() {
       if (!a) return;
       e.preventDefault();
       const href = a.getAttribute("href")!;
-      if (!openMessage(href)) void backend.openLink(href);
+      if (!openMessage(href) && !openInvite(href)) void backend.openLink(href);
     };
     document.addEventListener("click", onClick);
-    const off = backend.on("open-link", (url) => void openMessage(url));
-    void backend.takeLink().then((url) => url && openMessage(url));
+    const off = backend.on("open-link", (url) => void (openMessage(url) || openInvite(url)));
+    void backend.takeLink().then((url) => url && (openMessage(url) || openInvite(url)));
     return () => {
       document.removeEventListener("click", onClick);
       off();
     };
-  }, [backend, openMessage]);
+  }, [backend, openMessage, openInvite]);
 
   useEffect(() => {
     void (async () => {
@@ -104,12 +129,23 @@ export default function App() {
     const others = config.workspaces.filter((w) => w.id !== ws.id);
     save({ ...config, workspaces: [...others, ws], current: ws.id });
     setAdding(false);
+    setInvite(null);
   };
+
+  // Another email is another person, with their own recovery code.
+  const onAccount = (account: Account) => save({ ...config, account, recovery: account.email === config.account?.email ? config.recovery : undefined });
+  const onRecovery = (recovery: Recovery | undefined) =>
+    setConfig((c) => {
+      if (!c) return c;
+      const next = { ...c, recovery };
+      void backend.saveConfig(next);
+      return next;
+    });
 
   return (
     <>
       {!current || adding ? (
-        <Welcome backend={backend} secret={secret} account={config.account} onAccount={(account) => save({ ...config, account })} known={config.workspaces.filter((w) => w.key).map((w) => w.id)} onDone={onJoined} onCancel={current ? () => setAdding(false) : undefined} />
+        <Welcome backend={backend} secret={secret} key={invite?.n} link={invite?.url} account={config.account} onAccount={onAccount} known={config.workspaces.filter((w) => w.key).map((w) => w.id)} onDone={onJoined} onCancel={current ? () => (setAdding(false), setInvite(null)) : undefined} />
       ) : (
         <WorkspaceScreen
           key={current.id}
@@ -117,7 +153,9 @@ export default function App() {
           secret={secret}
           config={current}
           account={config.account}
-          onAccount={(account) => save({ ...config, account })}
+          onAccount={onAccount}
+          recovery={config.recovery}
+          onRecovery={onRecovery}
           workspaces={config.workspaces}
           prefs={prefs}
           setPrefs={setPrefs}

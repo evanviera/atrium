@@ -61,7 +61,32 @@ One-time setup:
 HTTP, all JSON: `GET /auth/key`; `POST /auth/start {email}`,
 `/auth/verify {email, code, device, at, sig}` (returns the attestation and
 the email's workspaces); signed requests (attestation + device signature):
-`/auth/workspaces`, `/auth/remember`, `/auth/forget`, `/auth/invite`.
+`/auth/workspaces`, `/auth/remember`, `/auth/forget`, `/auth/invite`,
+`/auth/lock`, `/auth/unlock`, `/auth/starter`.
+
+### Locked copies of a workspace key
+
+So that someone can join while no teammate is online (`src/lib/locks.ts`), the
+account service keeps the workspace key in boxes it can't open. Each is
+locked for a public key whose secret half is worked out from an invite link's
+secret or a recovery code. Neither ever reaches this server: the invite email
+says that a link exists, and the admin sends the link.
+
+- `/auth/lock {pub, box, epoch, write, email?}` (signed): keep a box. With
+  `email` it's an invite: 14 days, one computer. Without, it's your own.
+- `/auth/unlock {pub}` (signed): the box, only for the email it was left for;
+  `{"box": null}` in every other case.
+- `/auth/relock {writes, write, epoch, items: [{pub, box}], drop: [pub]}`: the
+  workspace key changed. Not signed in: `writes` are tokens made from the keys
+  a computer has held, and only someone with the key inside a box can make the
+  one that replaces or drops it. The service stores hashes of the tokens.
+
+- `/auth/starter {write, box, old}` (signed) and `/auth/starter/get {write}`:
+  what a newcomer needs to see a workspace (channels, people, admins; no
+  messages), sealed with the workspace key (`src/lib/starter.ts`).
+
+An app talking to a relay from before these gets 404 and carries on without
+them: people wait for a teammate, as before.
 
 ## Protocol
 

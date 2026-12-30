@@ -9,10 +9,12 @@ interface Props {
   secret: string;
   onSignedIn(account: Account, workspaces: SavedWorkspace[]): void;
   autoFocus?: boolean;
+  /** The only email that will do (an invite link names it). */
+  only?: string;
 }
 
-export function SignIn({ relay, secret, onSignedIn, autoFocus }: Props) {
-  const [email, setEmail] = useState("");
+export function SignIn({ relay, secret, onSignedIn, autoFocus, only }: Props) {
+  const [email, setEmail] = useState(only ?? "");
   const [code, setCode] = useState("");
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -50,7 +52,7 @@ export function SignIn({ relay, secret, onSignedIn, autoFocus }: Props) {
           type="email"
           autoFocus={autoFocus}
           value={email}
-          disabled={sent}
+          disabled={sent || !!only}
           onChange={(e) => setEmail(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && normalizeEmail(email) && !sent) {
@@ -81,9 +83,11 @@ export function SignIn({ relay, secret, onSignedIn, autoFocus }: Props) {
           />
           <small className="muted">
             We sent a code to {normalizeEmail(email)}. It works for 10 minutes.{" "}
-            <button type="button" className="link-btn" onClick={() => (setSent(false), setCode(""))}>
-              Use another email
-            </button>
+            {!only && (
+              <button type="button" className="link-btn" onClick={() => (setSent(false), setCode(""))}>
+                Use another email
+              </button>
+            )}
           </small>
         </label>
       )}

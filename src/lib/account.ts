@@ -78,7 +78,7 @@ function sign(text: string, at: number, secret: string): string {
   return bytesToHex(ed25519.sign(sha256(utf8ToBytes(`${text}:${at}`)), hexToBytes(secret)));
 }
 
-async function post<T>(relay: string, path: string, body: Record<string, unknown>): Promise<T> {
+export async function postJson<T>(relay: string, path: string, body: Record<string, unknown>): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${relayHttp(relay)}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -107,7 +107,7 @@ export function relayKeyOf(relay: string): Promise<string | null> {
 }
 
 export function startSignIn(relay: string, email: string) {
-  return post<{ ok: true }>(relay, "/auth/start", { email });
+  return postJson<{ ok: true }>(relay, "/auth/start", { email });
 }
 
 export async function finishSignIn(relay: string, email: string, code: string, secret: string): Promise<{ account: Account; workspaces: SavedWorkspace[] }> {
@@ -115,7 +115,7 @@ export async function finishSignIn(relay: string, email: string, code: string, s
   const c = code.trim();
   const at = Date.now();
   const device = publicKeyOf(secret);
-  const res = await post<{ att: Attestation; workspaces: SavedWorkspace[] }>(relay, "/auth/verify", { email: e, code: c, device, at, sig: sign(`atrium-signin:${e}:${c}`, at, secret) });
+  const res = await postJson<{ att: Attestation; workspaces: SavedWorkspace[] }>(relay, "/auth/verify", { email: e, code: c, device, at, sig: sign(`atrium-signin:${e}:${c}`, at, secret) });
   const relayKey = await relayKeyOf(relay);
   if (!verifyAttestation(res.att, relayKey, device)) throw new Error("The server's answer didn't check out. Try again.");
   return { account: { email: e, att: res.att, relayKey: relayKey!, relay }, workspaces: res.workspaces ?? [] };
@@ -126,10 +126,10 @@ export function signedRequest<T>(account: Account, secret: string, path: string,
   const rest = { ...fields, att: account.att };
   const at = Date.now();
   const sig = sign(new TextDecoder().decode(requestBytes(path, rest)), at, secret);
-  return post<T>(account.relay, path, { ...rest, at, sig });
+  return postJson<T>(account.relay, path, { ...rest, at, sig });
 }
 
 export const listWorkspaces = (a: Account, secret: string) => signedRequest<{ workspaces: SavedWorkspace[] }>(a, secret, "/auth/workspaces", {}).then((r) => r.workspaces);
 export const rememberWorkspace = (a: Account, secret: string, workspace: SavedWorkspace) => signedRequest(a, secret, "/auth/remember", { workspace });
 export const forgetWorkspace = (a: Account, secret: string, id: string) => signedRequest(a, secret, "/auth/forget", { id });
-export const inviteByEmail = (a: Account, secret: string, email: string, workspace: SavedWorkspace, fromName: string) => signedRequest(a, secret, "/auth/invite", { email, workspace, fromName });
+export const inviteByEmail = (a: Account, secret: string, email: string, workspace: SavedWorkspace, fromName: string, link: boolean) => signedRequest(a, secret, "/auth/invite", { email, workspace, fromName, link });

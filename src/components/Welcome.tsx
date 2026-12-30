@@ -5,7 +5,7 @@ import { bytesToHex, randomBytes } from "@noble/hashes/utils.js";
 import { newWorkspaceKey } from "../lib/envelope.js";
 import { publicKeyOf } from "../lib/events.js";
 import { AGENTS_MD, manifestText, parseManifest } from "../lib/folder.js";
-import { parseInvite } from "../lib/invite.js";
+import { parseInvite, parseJoinLink } from "../lib/invite.js";
 import { DEFAULT_RELAY } from "../lib/relayUrl.js";
 import type { Account, SavedWorkspace } from "../lib/account";
 import { listWorkspaces, rememberWorkspace } from "../lib/account.js";
@@ -21,12 +21,14 @@ interface Props {
   known: string[];
   onDone(ws: WorkspaceConfig): void;
   onCancel?: () => void;
+  /** An invite link opened from outside. */
+  link?: string;
 }
 
 /** First run: sign in (and join a workspace you were invited to), start a
  *  workspace, or join one from an invite link. */
-export function Welcome({ backend, secret, account, onAccount, known, onDone, onCancel }: Props) {
-  const [mode, setMode] = useState<"signin" | "create" | "join">("signin");
+export function Welcome({ backend, secret, account, onAccount, known, onDone, onCancel, link }: Props) {
+  const [mode, setMode] = useState<"signin" | "create" | "join">(link ? "join" : "signin");
   const [saved, setSaved] = useState<SavedWorkspace[] | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   useEffect(() => {
@@ -37,14 +39,19 @@ export function Welcome({ backend, secret, account, onAccount, known, onDone, on
   const pick = open.find((w) => w.id === chosen) ?? (open.length === 1 ? open[0] : undefined);
   const [wsName, setWsName] = useState("");
   const [name, setName] = useState("");
-  const [invite, setInvite] = useState("");
+  const [invite, setInvite] = useState(link ?? "");
   const [folder, setFolder] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const parsed = parseInvite(invite);
+  // An invite for one email: sign in with it, and the link's secret gets you in.
+  const personal = parseJoinLink(invite);
+  const forMe = !!personal && account?.email === personal.email;
+  const wrongRelay = !!personal && personal.relay !== DEFAULT_RELAY;
+  const already = !!personal && known.includes(personal.id);
   const linking = mode === "join" && !!parsed?.link;
-  const ready = (linking || name.trim()) && (mode === "create" ? wsName.trim() : mode === "join" ? parsed : pick);
+  const ready = (linking || name.trim()) && (mode === "create" ? wsName.trim() : mode === "join" ? parsed || (forMe && !wrongRelay && !already) : pick);
 
   const pickFolder = async () => {
     const f = await backend.pickFolder();
@@ -58,14 +65,15 @@ export function Welcome({ backend, secret, account, onAccount, known, onDone, on
     setError(null);
     try {
       const existing = folder ? parseManifest(await backend.readText(folder, "atrium.json")) : null;
-      if (mode === "signin" && pick) {
-        if (folder && existing && existing.id !== pick.id) throw new Error(`This folder holds a different workspace ("${existing.name}"). Choose the folder your team shares for "${pick.name}".`);
+      const target = mode === "signin" ? pick : mode === "join" ? personal : null;
+      if (target) {
+        if (folder && existing && existing.id !== target.id) throw new Error(`This folder holds a different workspace ("${existing.name}"). Choose the folder your team shares for "${target.name}".`);
         if (folder && !existing) {
-          await backend.writeText(folder, "atrium.json", manifestText({ id: pick.id, name: pick.name, relay: pick.relay }));
+          await backend.writeText(folder, "atrium.json", manifestText({ id: target.id, name: target.name, relay: target.relay }));
           await backend.writeText(folder, "AGENTS.md", AGENTS_MD);
         }
-        // No key yet: a teammate's computer sends it once it sees the request.
-        onDone({ id: pick.id, name: pick.name, key: "", relay: pick.relay, folder, relaySeq: 0, owner: pick.owner, epoch: 0, setup: { name: name.trim(), createGeneral: false } });
+        // No key yet: the link's secret opens a locked copy, or a teammate's computer sends it.
+        onDone({ id: target.id, name: target.name, key: "", relay: target.relay, folder, relaySeq: 0, owner: target.owner, epoch: 0, setup: { name: name.trim(), createGeneral: false }, ...(mode === "join" ? { joinSecret: personal!.secret } : {}) });
       } else if (mode === "create") {
         if (existing) throw new Error(`This folder already holds the workspace "${existing.name}". Ask a teammate for an invite link to join it.`);
         const ws: WorkspaceConfig = { id: bytesToHex(randomBytes(16)), name: wsName.trim(), key: newWorkspaceKey(), relay: DEFAULT_RELAY, folder, relaySeq: 0, owner: publicKeyOf(secret), epoch: 0, setup: { name: name.trim(), createGeneral: true } };
@@ -145,16 +153,27 @@ export function Welcome({ backend, secret, account, onAccount, known, onDone, on
         ) : (
           <label className="field">
             <span>Invite link</span>
-            <input autoFocus value={invite} onChange={(e) => setInvite(e.target.value)} placeholder="atrium:join/… or atrium:link/…" />
-            {invite && !parsed && <small className="field-error">That doesn't look like an Atrium invite link.</small>}
+            <input autoFocus value={invite} onChange={(e) => setInvite(e.target.value)} placeholder="Paste the link you were sent" />
+            {invite && !parsed && !personal && <small className="field-error">That doesn't look like an Atrium invite link.</small>}
             {parsed && <small className="muted">{parsed.link ? `Adding this computer to ${parsed.name} as ${parsed.link.personName}` : `Joining ${parsed.name}`}</small>}
+            {personal &&
+              (wrongRelay ? (
+                <small className="field-error">This link is for a different Atrium server.</small>
+              ) : already ? (
+                <small className="muted">{personal.name} is already on this computer.</small>
+              ) : (
+                <small className="muted">
+                  {forMe ? `Joining ${personal.name} as ${personal.email}` : account ? `This invite to ${personal.name} is for ${personal.email}. You're signed in as ${account.email}, so sign in with that email to use it.` : `Sign in as ${personal.email} to join ${personal.name}.`}
+                </small>
+              ))}
           </label>
         )}
-        <label className="field" hidden={linking || (mode === "signin" && !pick)}>
+        {mode === "join" && personal && !forMe && !wrongRelay && !already && <SignIn key={personal.email} relay={DEFAULT_RELAY} secret={secret} only={personal.email} onSignedIn={(a, list) => (setSaved(list), onAccount(a))} />}
+        <label className="field" hidden={linking || (mode === "signin" && !pick) || (mode === "join" && !!personal && !forMe)}>
           <span>Your name</span>
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="How your team knows you" maxLength={60} />
         </label>
-        <div className="field" hidden={mode === "signin" && !pick}>
+        <div className="field" hidden={(mode === "signin" && !pick) || (mode === "join" && !!personal && !forMe)}>
           <span>Shared folder</span>
           <div className="folder-row">
             <span className={folder ? "folder-path" : "muted"}>{folder ?? "None yet"}</span>
@@ -166,7 +185,7 @@ export function Welcome({ backend, secret, account, onAccount, known, onDone, on
         </div>
         {error && <p className="field-error">{error}</p>}
         <div className="welcome-actions">
-          {(mode !== "signin" || pick) && (
+          {(mode === "signin" ? pick : mode === "create" || !personal || forMe) && (
             <button className="btn primary" type="submit" disabled={!ready || busy}>
               {mode === "create" ? "Start workspace" : "Join workspace"}
             </button>

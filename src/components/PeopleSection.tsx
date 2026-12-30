@@ -5,13 +5,17 @@ import { isAdmin } from "../lib/members.js";
 import { Avatar } from "./Avatar.js";
 import { InviteLink } from "./InviteLink.js";
 import type { WorkspaceConfig } from "../types";
+import type { Backend } from "../ipc";
 import type { Account } from "../lib/account";
 import { inviteByEmail, normalizeEmail } from "../lib/account.js";
+import { makeJoinLink } from "../lib/invite.js";
+import { dropLocks, INVITE_DAYS, lockPub, newInviteSecret, putLock } from "../lib/locks.js";
 
 // Settings > People: who's here, who runs it, removing someone (which also
 // changes the workspace key) and resetting the invite link.
 
 interface Props {
+  backend: Backend;
   ws: WorkspaceState;
   config: WorkspaceConfig;
   account?: Account;
@@ -20,7 +24,7 @@ interface Props {
 
 type Confirm = { kind: "remove"; person: string } | { kind: "reset" } | null;
 
-export function PeopleSection({ ws, config, account, secret }: Props) {
+export function PeopleSection({ backend, ws, config, account, secret }: Props) {
   const workspaceName = config.name;
   const { view, me } = ws;
   const [email, setEmail] = useState("");
@@ -28,19 +32,62 @@ export function PeopleSection({ ws, config, account, secret }: Props) {
   const memberEmails = new Set(view.emails.values());
   const pending = [...view.members.invited].filter((e) => !memberEmails.has(e)).sort();
 
+  /** The link for the invite just made. Only its public half is kept, so it can't be shown again later. */
+  const [link, setLink] = useState<{ email: string; url: string } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const owner = view.members.owner ?? undefined;
+
+  const copy = async (url: string) => {
+    await navigator.clipboard.writeText(url);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  /** Invite an email, with a link that gets them in even when nobody is
+   *  online. The link's secret goes only through this computer and the admin's
+   *  own message, never our server. Null when the server couldn't keep the lock. */
+  const inviteWithLink = async (to: string): Promise<string | null> => {
+    const lockedWith = newInviteSecret();
+    const pub = lockPub("invite", config.id, lockedWith);
+    const kept = account!.relay === config.relay && (await putLock(account!, secret, { pub, key: config.key, epoch: config.epoch ?? 0, email: to }).catch(() => false));
+    const before = members.inviteLocks.get(to);
+    await ws.session!.member([kept ? ["invite", to, pub] : ["invite", to]]);
+    if (before) void dropLocks(config.relay, config.key, [before]).catch(() => {});
+    return kept ? makeJoinLink({ id: config.id, name: config.name, relay: config.relay, owner, email: to, secret: lockedWith }) : null;
+  };
+
   const invite = async () => {
     const to = normalizeEmail(email);
     if (!to || !account || !ws.session) return;
     setNote(null);
-    await ws.session.member([["invite", to]]);
+    setLink(null);
+    const url = await inviteWithLink(to);
+    if (url) setLink({ email: to, url });
     try {
-      await inviteByEmail(account, secret, to, { id: config.id, name: config.name, relay: config.relay, owner: view.members.owner ?? undefined }, view.profiles.get(me)?.name ?? account.email);
-      setNote(`Invited ${to}. They get an email; when they sign in to Atrium with it, they're let in.`);
+      await inviteByEmail(account, secret, to, { id: config.id, name: config.name, relay: config.relay, owner }, view.profiles.get(me)?.name ?? account.email, !!url);
+      setNote(url ? null : `Invited ${to}. They get an email; when they sign in to Atrium with it, a teammate's computer lets them in once one is online.`);
       setEmail("");
     } catch (e) {
-      setNote(`Saved the invite, but the email didn't go out: ${e instanceof Error ? e.message : e} Tell ${to} to sign in to Atrium with that address.`);
+      setNote(`Saved the invite, but the email didn't go out: ${e instanceof Error ? e.message : e} ${url ? "Send them the link yourself." : `Tell ${to} to sign in to Atrium with that address.`}`);
     }
   };
+
+  const newLink = async (to: string) => {
+    setNote(null);
+    const url = await inviteWithLink(to);
+    if (url) setLink({ email: to, url });
+    else setNote("Couldn't make a link. Check your connection and try again.");
+  };
+
+  const cancelInvite = async (to: string) => {
+    const pub = members.inviteLocks.get(to);
+    if (link?.email === to) setLink(null);
+    await ws.session?.member([["uninvite", to]]);
+    if (pub) await dropLocks(config.relay, config.key, [pub]).catch(() => {});
+  };
+
+  const mail = (l: { email: string; url: string }) =>
+    backend.openLink(`mailto:${encodeURIComponent(l.email)}?subject=${encodeURIComponent(`Join ${config.name} on Atrium`)}&body=${encodeURIComponent(`Get Atrium at https://forme.md, then open this link to join ${config.name}:\n\n${l.url}\n`)}`);
   const { members } = view;
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [busy, setBusy] = useState(false);
@@ -100,6 +147,23 @@ export function PeopleSection({ ws, config, account, secret }: Props) {
               </button>
             </div>
             {note && <small className="muted">{note}</small>}
+            {link && (
+              <div className="invite-ready" role="group" aria-label={`Invite link for ${link.email}`}>
+                <span>Send {link.email} this link</span>
+                <div className="folder-row">
+                  <code className="invite">{link.url}</code>
+                  <button className="btn primary" onClick={() => void copy(link.url)}>
+                    {copied ? "Copied" : "Copy their link"}
+                  </button>
+                  <button className="btn" onClick={() => void mail(link)}>
+                    Email it
+                  </button>
+                </div>
+                <small className="muted">
+                  It gets them in right away, even when nobody is online. It works once, only for {link.email}, for {INVITE_DAYS} days. We emailed them the invite without it, because Atrium's server never sees the link.
+                </small>
+              </div>
+            )}
             {pending.length > 0 && (
               <ul className="member-list">
                 {pending.map((p) => (
@@ -107,7 +171,10 @@ export function PeopleSection({ ws, config, account, secret }: Props) {
                     <span className="member-name muted">{p}</span>
                     <span className="muted small">Invited</span>
                     <span className="member-actions">
-                      <button className="btn ghost small" disabled={!live || busy} onClick={() => void run(() => ws.session?.member([["uninvite", p]]))}>
+                      <button className="btn ghost small" disabled={!live || busy} title="Any link you sent them before stops working" onClick={() => void run(() => newLink(p))}>
+                        New link
+                      </button>
+                      <button className="btn ghost small" disabled={!live || busy} onClick={() => void run(() => cancelInvite(p))}>
                         Cancel invite
                       </button>
                     </span>
